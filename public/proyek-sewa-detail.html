@@ -839,6 +839,25 @@
       max-width: 1200px;
     }
 
+    .modal-small {
+      max-width: 460px;
+    }
+
+    .modal-warning-list {
+      margin: 12px 0 0;
+      padding-left: 18px;
+      color: #334155;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+
+    .modal-warning-text {
+      margin: 0;
+      color: #475569;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
     .modal-header {
       display: flex;
       align-items: center;
@@ -1333,6 +1352,277 @@
     grid-template-columns: 1fr;
   }
 }
+/* Riwayat pembayaran: checklist, bulk status, generate & hapus termin */
+
+.payment-bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin: 0 20px 14px;
+  padding: 12px 14px;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  border-radius: 12px;
+}
+
+.payment-bulk-bar[hidden] {
+  display: none;
+}
+
+.payment-bulk-count {
+  align-self: center;
+  margin-right: auto;
+  color: #312e81;
+  font-size: 13px;
+}
+
+.payment-bulk-field {
+  display: grid;
+  gap: 4px;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.payment-bulk-field .form-control {
+  min-width: 160px;
+  height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.payment-bulk-field .form-control:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+}
+
+.payment-bulk-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.payment-bulk-order-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex-basis: 100%;
+  padding-top: 10px;
+  border-top: 1px dashed #c7d2fe;
+}
+
+.payment-bulk-order-actions > span {
+  color: #475569;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.payment-bulk-order-actions .btn {
+  min-height: 32px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.payment-bulk-order-actions .btn:disabled,
+.payment-bulk-buttons .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.payment-bulk-bar .btn.payment-bulk-delete {
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.payment-bulk-bar .btn.payment-bulk-delete:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
+.generate-termin-table.is-single .generate-col-order {
+  display: none;
+}
+
+.generate-termin-table .generate-col-order {
+  min-width: 190px;
+  vertical-align: top;
+}
+
+.generate-termin-table td.generate-col-order strong,
+.generate-termin-table td.generate-col-order small {
+  display: block;
+}
+
+.generate-termin-table td.generate-col-order small {
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.generate-termin-table tr.generate-order-start > td {
+  border-top: 2px solid #e2e8f0;
+}
+
+.generate-termin-table tr.generate-skip > td {
+  border-top: 2px solid #e2e8f0;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 12px;
+}
+
+.payment-bulk-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: #475569;
+  font-size: 11px;
+}
+
+.payment-bulk-hint:empty {
+  display: none;
+}
+
+.payment-group-table .payment-check-cell {
+  width: 36px;
+  text-align: center;
+}
+
+.payment-group-table input.payment-check,
+.payment-group-table input.payment-check-group,
+.payment-group-table input.payment-check-all {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #4f46e5;
+  cursor: pointer;
+}
+
+.payment-group-table .payment-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.payment-group-table .payment-term-row.is-selected > td {
+  background: #eef2ff;
+}
+
+.payment-group-table .payment-group-actions .payment-group-delete {
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.payment-group-table .payment-group-actions .payment-group-delete:hover {
+  background: #fef2f2;
+}
+
+.payment-group-table .payment-group-actions .payment-group-generate:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.payment-group-table .payment-empty-row > td {
+  padding: 10px 16px 12px 28px;
+  color: #64748b;
+  font-size: 12px;
+  font-style: italic;
+}
+
+.generate-termin-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(125px, 1fr));
+  gap: 10px 16px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+}
+
+.generate-termin-info div {
+  min-width: 0;
+}
+
+.generate-termin-info dt {
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.generate-termin-info dd {
+  margin: 2px 0 0;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.generate-termin-rule {
+  margin: 0 0 8px;
+  color: #475569;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.generate-termin-message {
+  margin: 0 0 10px;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.generate-termin-message.is-error {
+  color: #b91c1c;
+}
+
+.generate-termin-table {
+  min-width: 640px;
+}
+
+.generate-termin-table:not(.is-single) {
+  min-width: 840px;
+}
+
+.generate-termin-table tfoot th,
+.generate-termin-table tfoot td {
+  background: #f8fafc;
+  font-weight: 700;
+}
+
+@media (max-width: 600px) {
+  .payment-bulk-bar {
+    margin: 0 12px 12px;
+  }
+
+  .payment-bulk-count {
+    flex-basis: 100%;
+  }
+
+  .payment-bulk-field,
+  .payment-bulk-field .form-control {
+    flex: 1 1 140px;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .payment-bulk-buttons {
+    flex-basis: 100%;
+  }
+
+  .payment-bulk-buttons .btn,
+  .payment-bulk-order-actions .btn {
+    flex: 1;
+  }
+
+  .payment-bulk-order-actions > span {
+    flex-basis: 100%;
+  }
+}
+
 /* Riwayat pembayaran: grup produk dan lokasi */
 
 .detail-table.payment-group-table {
@@ -1437,7 +1727,7 @@
 
 .detail-page .summary-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 20px;
 }
@@ -1493,6 +1783,12 @@
   line-height: 1.5;
 }
 
+@media (max-width: 1500px) {
+  .detail-page .summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 1200px) {
   .detail-page .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1514,9 +1810,10 @@
   }
 }
   </style>
+  <link rel="stylesheet" href="/proyek-sewa-detail.css?v=no-req-unik">
 </head>
 
-<body>
+<body class="sewa-detail-page">
 
   <div class="app-layout">
 
@@ -1532,11 +1829,18 @@
              HEADER
         ================================================== -->
 
-        <div class="detail-header">
+        <header class="detail-header">
 
-          <div>
+          <div class="detail-heading">
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+              <ol>
+                <li><a href="/proyek-sewa.html">Proyek Sewa</a></li>
+                <li aria-current="page">Detail Proyek</li>
+              </ol>
+            </nav>
+
             <h1 id="detailTitle">
-              Detail Proyek Sewa
+              Proyek Sewa
             </h1>
 
             <p id="detailSubtitle">
@@ -1545,88 +1849,67 @@
           </div>
 
           <div class="header-action">
-            <a
-              href="/proyek-sewa.html"
-              class="btn btn-secondary"
+            <button
+              type="button"
+              class="btn btn-primary"
+              id="btnEditInformasi"
             >
-              ← Kembali
-            </a>
+              <svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>
+              Edit Informasi
+            </button>
           </div>
 
-        </div>
+        </header>
 
         <!-- =================================================
-             SUMMARY
+             SUMMARY (urutan sesuai mockup)
         ================================================== -->
 
-        <section class="summary-grid">
+        <section class="summary-grid" aria-label="Ringkasan proyek sewa">
 
           <div class="summary-card">
-            <div class="summary-label">
-              Total Nilai / Bulan
-            </div>
+            <span class="summary-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg>
+            </span>
+            <div class="summary-label">Total Nilai Proyek</div>
+            <div class="summary-value" id="summaryTotal">Rp 0</div>
+            <div class="summary-note">Total seluruh kontrak sewa</div>
+          </div>
 
-            <div
-              class="summary-value"
-              id="summaryPerBulan"
-            >
-              Rp 0
-            </div>
-
-            <div class="summary-note">
-              Total seluruh order per bulan
-            </div>
+          <div class="summary-card summary-card-featured">
+            <span class="summary-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+            </span>
+            <div class="summary-label">Nilai / Bulan</div>
+            <div class="summary-value" id="summaryPerBulan">Rp 0</div>
+            <div class="summary-note">Total seluruh order per bulan</div>
           </div>
 
           <div class="summary-card">
-            <div class="summary-label">
-              Total Nilai Proyek
-            </div>
-
-            <div
-              class="summary-value"
-              id="summaryTotal"
-            >
-              Rp 0
-            </div>
-
-            <div class="summary-note">
-              Total seluruh kontrak sewa
-            </div>
+            <span class="summary-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+            </span>
+            <div class="summary-label">Total Dibayar</div>
+            <div class="summary-value" id="summaryDibayar">Rp 0</div>
+            <div class="summary-note">Pembayaran yang sudah dibayar</div>
           </div>
 
           <div class="summary-card">
-            <div class="summary-label">
-              Total Dibayar
-            </div>
-
-            <div
-              class="summary-value"
-              id="summaryDibayar"
-            >
-              Rp 0
-            </div>
-
-            <div class="summary-note">
-              Pembayaran yang sudah dibayar
-            </div>
+            <span class="summary-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            </span>
+            <div class="summary-label">Sisa Pembayaran</div>
+            <div class="summary-value" id="summarySisa">Rp 0</div>
+            <div class="summary-note">Total proyek dikurangi pembayaran</div>
           </div>
 
           <div class="summary-card">
-            <div class="summary-label">
-              Sisa Pembayaran
-            </div>
-
-            <div
-              class="summary-value"
-              id="summarySisa"
-            >
-              Rp 0
-            </div>
-
-            <div class="summary-note">
-              Total proyek dikurangi pembayaran
-            </div>
+            <span class="summary-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>
+            </span>
+            <div class="summary-label">Total Quantity</div>
+            <div class="summary-value" id="summaryQuantity">0</div>
+            <div class="summary-note" id="summaryQuantityNote">Total quantity seluruh order</div>
           </div>
 
         </section>
@@ -1635,99 +1918,38 @@
              INFORMASI PROYEK SEWA
         ================================================== -->
 
-        <section class="detail-card">
+        <section class="detail-card info-panel" aria-labelledby="judulInformasiProyek">
 
           <div class="card-header">
-
             <div>
-              <h2>Informasi Proyek Sewa</h2>
-
-              <p>
-                Informasi utama dan rujukan proyek sewa.
-              </p>
+              <h2 id="judulInformasiProyek">Informasi Proyek Sewa</h2>
             </div>
-
-            <button
-              type="button"
-              class="btn btn-secondary"
-              id="btnEditInformasi"
-            >
-              Edit Informasi
-            </button>
-
           </div>
 
           <div class="card-body">
-
-            <div class="info-grid">
+            <dl class="info-grid">
 
               <div class="info-item">
-                <div class="info-label">
-                  Nomor PR
-                </div>
-
-                <div
-                  class="info-value"
-                  id="detailNomorPr"
-                >
-                  -
-                </div>
+                <dt class="info-label">Nomor PR</dt>
+                <dd class="info-value" id="detailNomorPr">-</dd>
               </div>
 
               <div class="info-item">
-                <div class="info-label">
-                  Rujukan Kontrak
-                </div>
-
-                <div
-                  class="info-value"
-                  id="detailRujukan"
-                >
-                  -
-                </div>
+                <dt class="info-label">Proyek Eksisting</dt>
+                <dd class="info-value" id="detailProyek">-</dd>
               </div>
 
               <div class="info-item">
-                <div class="info-label">
-                  Klien
-                </div>
-
-                <div
-                  class="info-value"
-                  id="detailKlien"
-                >
-                  -
-                </div>
+                <dt class="info-label">Tanggal PR</dt>
+                <dd class="info-value" id="detailTanggalPr">-</dd>
               </div>
 
               <div class="info-item">
-                <div class="info-label">
-                  Proyek Existing
-                </div>
-
-                <div
-                  class="info-value"
-                  id="detailProyek"
-                >
-                  -
-                </div>
+                <dt class="info-label">Rujukan Kontrak</dt>
+                <dd class="info-value info-rujukan" id="detailRujukan">-</dd>
               </div>
 
-              <div class="info-item">
-                <div class="info-label">
-                  Tanggal PR
-                </div>
-
-                <div
-                  class="info-value"
-                  id="detailTanggalPr"
-                >
-                  -
-                </div>
-              </div>
-
-            </div>
-
+            </dl>
           </div>
 
         </section>
@@ -1736,33 +1958,21 @@
              PRODUK DAN ORDER
         ================================================== -->
 
-        <section class="detail-card">
+        <section class="detail-card produk-order-card" aria-labelledby="judulProdukOrder">
 
           <div class="card-header">
 
             <div>
-              <h2>Produk & Order</h2>
-
-              <p>
-                Daftar produk dan rincian order proyek sewa.
-              </p>
+              <h2 id="judulProdukOrder">Produk &amp; Order</h2>
+              <p>Daftar produk dan rincian order proyek sewa.</p>
             </div>
 
             <div class="card-header-actions">
 
               <button
                 type="button"
-                class="btn btn-secondary"
-                id="btnEditProduk"
-              >
-                Edit Produk & Order
-              </button>
-
-              <button
-                type="button"
                 class="btn btn-primary"
                 id="btnTambahProduk"
-                style="display: none;"
               >
                 + Tambah Produk
               </button>
@@ -1824,7 +2034,7 @@
                 class="btn btn-primary"
                 id="btnSimpanProdukOrder"
               >
-                Simpan Produk & Order
+                Simpan Produk &amp; Order
               </button>
 
             </div>
@@ -1857,6 +2067,32 @@
             + Tambah Pembayaran
           </button>
 
+          </div>
+
+          <div class="payment-bulk-bar" id="paymentBulkBar" role="region" aria-label="Ubah status termin terpilih" hidden>
+            <strong class="payment-bulk-count" id="paymentBulkCount" aria-live="polite">0 termin dipilih</strong>
+            <label class="payment-bulk-field">
+              <span>Status</span>
+              <select id="paymentBulkStatus" class="form-control">
+                <option value="Sudah Dibayar">Sudah Dibayar</option>
+                <option value="Proses">Proses</option>
+                <option value="Belum Dibayar">Belum Dibayar</option>
+              </select>
+            </label>
+            <label class="payment-bulk-field">
+              <span>Tanggal Dibayar</span>
+              <input type="date" id="paymentBulkTanggal" class="form-control">
+            </label>
+            <div class="payment-bulk-buttons">
+              <button type="button" class="btn btn-secondary" id="paymentBulkBatal">Batal Pilih</button>
+              <button type="button" class="btn btn-primary" id="paymentBulkTerapkan">Terapkan</button>
+            </div>
+            <div class="payment-bulk-order-actions">
+              <span>Aksi order:</span>
+              <button type="button" class="btn btn-secondary" id="paymentBulkGenerate">Generate Termin</button>
+              <button type="button" class="btn btn-secondary payment-bulk-delete" id="paymentBulkHapus">Hapus Termin</button>
+            </div>
+            <p class="payment-bulk-hint" id="paymentBulkHint"></p>
           </div>
 
           <div class="table-responsive">
@@ -2123,6 +2359,84 @@
   </div>
 
   <!-- =====================================================
+       MODAL DETAIL ORDER (MODE LIHAT)
+  ====================================================== -->
+
+  <div class="modal-overlay" id="modalDetailOrder" role="dialog" aria-modal="true" aria-labelledby="modalDetailOrderTitle">
+    <div class="modal-box modal-medium">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalDetailOrderTitle">Detail Order</h2>
+          <p>Seluruh informasi order, termasuk tanggal permintaan, DO, dan End Date.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modalDetailOrder" aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body">
+        <dl class="order-detail-grid" id="detailOrderGrid"></dl>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modalDetailOrder">Tutup</button>
+        <button type="button" class="btn btn-primary" id="btnEditDariDetailOrder">Edit Order</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================
+       MODAL DAFTAR RUJUKAN KONTRAK
+  ====================================================== -->
+
+  <div class="modal-overlay" id="modalRujukan" role="dialog" aria-modal="true" aria-labelledby="modalRujukanTitle">
+    <div class="modal-box modal-small">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalRujukanTitle">Rujukan Kontrak</h2>
+          <p id="rujukanJumlah"></p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modalRujukan" aria-label="Tutup">×</button>
+      </div>
+      <div class="modal-body">
+        <ol class="rujukan-list" id="rujukanList"></ol>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modalRujukan">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================
+       MODAL NO REQ KLIEN WAJIB
+  ====================================================== -->
+
+  <div
+    class="modal-overlay"
+    id="modalNoReqWajib"
+    role="alertdialog"
+    aria-modal="true"
+    aria-labelledby="modalNoReqWajibTitle"
+    aria-describedby="modalNoReqWajibText"
+  >
+    <div class="modal-box modal-small">
+      <div class="modal-header">
+        <div>
+          <h2 id="modalNoReqWajibTitle">No Req Klien wajib diisi</h2>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modalNoReqWajib" aria-label="Tutup">×</button>
+      </div>
+
+      <div class="modal-body">
+        <p class="modal-warning-text" id="modalNoReqWajibText">
+          No Req Klien wajib diisi pada semua order.
+        </p>
+        <ul class="modal-warning-list" id="modalNoReqWajibList"></ul>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" id="btnIsiNoReqWajib">Isi Sekarang</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================
        MODAL EDIT INFORMASI
        DILETAKKAN DI LUAR APP-LAYOUT
   ====================================================== -->
@@ -2341,6 +2655,53 @@
 
     </div>
 
+  </div>
+
+  <!-- =====================================================
+       MODAL GENERATE TERMIN (PREVIEW)
+  ====================================================== -->
+
+  <div class="modal-overlay" id="modalGenerateTermin">
+    <div class="modal-box modal-large" role="dialog" aria-modal="true" aria-labelledby="generateTerminTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="generateTerminTitle">Generate Termin</h2>
+          <p>Periksa preview termin sebelum disimpan.</p>
+        </div>
+        <button type="button" class="modal-close" data-close-modal="modalGenerateTermin" aria-label="Tutup">×</button>
+      </div>
+
+      <div class="modal-body">
+        <dl class="generate-termin-info" id="generateTerminInfo"></dl>
+        <p class="generate-termin-rule">
+          Durasi 1–3 bulan: 1 termin · 4–24 bulan: 2 termin · lebih dari 24 bulan: 3 termin.
+          Termin 1 ditagih pada Tanggal DO, termin berikutnya pada Tanggal DO + bulan yang sudah ditagih.
+        </p>
+        <p class="generate-termin-message" id="generateTerminMessage" role="status"></p>
+        <div class="table-responsive generate-termin-table-wrap">
+          <table class="detail-table generate-termin-table">
+            <thead>
+              <tr>
+                <th scope="col" class="generate-col-order">Order</th>
+                <th scope="col">Termin</th>
+                <th scope="col">Bulan Dibayar</th>
+                <th scope="col">Tanggal Tagihan</th>
+                <th scope="col" class="currency">Total / Bulan</th>
+                <th scope="col" class="currency">Total Nilai</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody id="generateTerminBody"></tbody>
+            <tfoot id="generateTerminFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="modalGenerateTermin">Batal</button>
+        <button type="button" class="btn btn-primary" id="btnSimpanGenerateTermin" disabled>Simpan Termin</button>
+      </div>
+    </div>
   </div>
 
   <!-- =====================================================
@@ -2591,7 +2952,7 @@
 
   <script src="/layout.js"></script>
   <script src="/sidebar.js"></script>
-  <script src="/proyek-sewa-detail.js"></script>
+  <script src="/proyek-sewa-detail.js?v=termin-3"></script>
 
 </body>
 

@@ -5,6 +5,7 @@
   const filters = $("projectionFilters");
   const year = $("projectionYear");
   const projectType = $("projectionType");
+  const projectSubType = $("projectionSubType");
   const search = $("projectionSearch");
   const exportButton = $("projectionExport");
   const exportStatus = $("projectionExportStatus");
@@ -31,12 +32,10 @@
   });
   const count = new Intl.NumberFormat("id-ID");
   const percentage = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 });
+  const lastChanged = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
   const initialQuery = new URLSearchParams(window.location.search);
-  const memorySettings = new Map();
-  let storagePrefix;
   let activeReport;
   let activeQuery;
-  let activeSettings = [];
   let reportRequest;
   let timer;
   let editingProject;
@@ -54,53 +53,67 @@
     const params = new URLSearchParams();
     if (year.value) params.set("tahun", year.value);
     if (projectType.value) params.set("jenis_proyek", projectType.value);
+    if (projectSubType.value) params.set("sub_jenis_proyek", projectSubType.value);
     if (search.value.trim()) params.set("search", search.value.trim());
     return params;
   }
 
-  function settingsFor(reportYear) {
-    const key = String(reportYear);
-    if (memorySettings.has(key)) return memorySettings.get(key);
-    if (storagePrefix) {
-      try {
-        const rows = JSON.parse(localStorage.getItem(`${storagePrefix}:${key}`));
-        if (Array.isArray(rows)) return rows;
-      } catch {}
-    }
-    return [];
+  // Pengaturan (nama proyeksi, % kenaikan, hold) disimpan bersama di database per
+  // proyek per tahun; versi terakhir yang tersimpan selalu dibaca ulang dari server.
+  async function saveChanges(reportYear, changes) {
+    const response = await fetch("/api/proyeksi-pendapatan/pengaturan", {
+      method: "PUT",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tahun: String(reportYear), penyesuaian: changes })
+    });
+    if (response.status === 401) window.location.replace("/login.html");
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Pengaturan proyeksi gagal disimpan.");
+    return result.penyesuaian;
   }
 
-  function storeSettings(reportYear, settings) {
-    const key = String(reportYear);
-    memorySettings.set(key, settings);
-    if (storagePrefix) {
-      try {
-        localStorage.setItem(`${storagePrefix}:${key}`, JSON.stringify(settings));
-      } catch {}
+  // Data lama yang dulu disimpan di browser (localStorage) dipindahkan sekali ke
+  // database, hanya untuk proyek yang belum punya pengaturan di database.
+  async function migrateLegacySettings(report) {
+    if (!report.pengguna_id) return false;
+    const key = `bisboard:proyeksi-pendapatan:${report.pengguna_id}:${report.tahun}`;
+    let legacy;
+    try {
+      legacy = JSON.parse(localStorage.getItem(key));
+    } catch {
+      return false;
     }
+    if (!Array.isArray(legacy)) return false;
+
+    const projects = new Map([...report.rows, ...report.hold_rows].map(project => [String(project.proyek_id), project]));
+    const changes = legacy
+      .filter(item => projects.has(String(item?.proyek_id)) && !projects.get(String(item.proyek_id)).diubah_pada)
+      .map(item => ({
+        proyek_id: String(item.proyek_id),
+        nama_proyek_proyeksi: String(item.nama_proyek_proyeksi ?? ""),
+        persentase_kenaikan: Number(item.persentase_kenaikan) || 0,
+        hold: item.hold === true
+      }))
+      .filter(item => item.nama_proyek_proyeksi || item.persentase_kenaikan || item.hold);
+    if (changes.length) await saveChanges(report.tahun, changes);
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+    return changes.length > 0;
   }
 
-  function updateSettings(projectIds, changes) {
-    const settings = new Map(activeSettings.map(item => [String(item.proyek_id), item]));
-    for (const id of projectIds) {
-      const updated = {
-        proyek_id: id, nama_proyek_proyeksi: "", persentase_kenaikan: 0, hold: false,
-        ...settings.get(id), ...changes
-      };
-      if (updated.nama_proyek_proyeksi || updated.persentase_kenaikan || updated.hold) settings.set(id, updated);
-      else settings.delete(id);
-    }
-    return [...settings.values()];
+  // Filter dicatat di URL agar refresh tetap menampilkan tahun yang sama.
+  function syncUrl(params) {
+    try {
+      const url = new URL(window.location.href);
+      url.search = params.toString();
+      window.history.replaceState(window.history.state, "", url);
+    } catch {}
   }
 
-  async function request(url, { signal, penyesuaian = [] } = {}) {
-    const options = { cache: "no-store", signal };
-    if (penyesuaian.length) {
-      options.method = "POST";
-      options.headers = { "Content-Type": "application/json" };
-      options.body = JSON.stringify({ penyesuaian });
-    }
-    const response = await fetch(url, options);
+  async function request(url, { signal } = {}) {
+    const response = await fetch(url, { cache: "no-store", signal });
     if (response.status === 401) window.location.replace("/login.html");
     if (!response.ok) {
       const result = await response.json().catch(() => ({}));
@@ -109,8 +122,17 @@
     return response;
   }
 
+  // Satu proyek Sewa bisa tampil di beberapa baris order; ID proyek cukup sekali.
   function selectedProjects(tbody) {
-    return [...tbody.querySelectorAll("input[data-select-project]:checked")].map(input => input.value);
+    return [...new Set([...tbody.querySelectorAll("input[data-select-project]:checked")].map(input => input.value))];
+  }
+
+  function sewaText(sewa) {
+    const isi = value => String(value ?? "").trim() || "—";
+    return {
+      req: `No Req Klien: ${isi(sewa.no_req_klien)}`,
+      order: `${isi(sewa.item_produk)} · ${isi(sewa.nama_cabang)} · Qty ${isi(sewa.quantity)}`
+    };
   }
 
   function syncActions() {
@@ -137,6 +159,15 @@
     projectType.replaceChildren(new Option("Semua Jenis Proyek", ""), ...types);
     projectType.value = selectedType;
     projectType.disabled = movingHold;
+
+    const selectedSubType = projectSubType.value;
+    const subTypes = (report.sub_jenis_proyek_tersedia || []).map(type => new Option(type, type.toLocaleLowerCase("id-ID")));
+    if (selectedSubType && !subTypes.some(option => option.value === selectedSubType)) {
+      subTypes.push(new Option(selectedSubType, selectedSubType));
+    }
+    projectSubType.replaceChildren(new Option("Semua Sub Jenis", ""), ...subTypes);
+    projectSubType.value = selectedSubType;
+    projectSubType.disabled = movingHold;
 
     $("projectionTotal").textContent = rupiah.format(report.ringkasan.total);
     $("projectionCount").textContent = count.format(report.ringkasan.jumlah_proyek);
@@ -171,8 +202,14 @@
       return `<tr><td class="projection-check-cell">
           <input type="checkbox" data-select-project value="${escapeHtml(project.proyek_id)}" aria-label="Pilih ${projectedName}">
         </td>
-        <th scope="row" class="projection-projected-cell"><span class="projection-projected-name" title="${projectedName}">${projectedName}</span></th>
-        <td>${escapeHtml(project.jenis_proyek)}</td>
+        <th scope="row" class="projection-projected-cell"${project.sewa ? ` data-order-id="${escapeHtml(project.sewa.order_id)}"` : ""}>${project.sewa ? (() => {
+          const info = sewaText(project.sewa);
+          return `<span class="projection-sewa-req">${escapeHtml(info.req)}</span>`;
+        })() : ""}<span class="projection-projected-name" title="${projectedName}">${projectedName}</span>${project.sewa ? (() => {
+          const info = sewaText(project.sewa);
+          return `<span class="projection-sewa-order" title="${escapeHtml(info.order)}">${escapeHtml(info.order)}</span>`;
+        })() : ""}</th>
+        <td>${escapeHtml(project.jenis_proyek)}${project.sub_jenis_proyek ? `<span class="projection-subtype">${escapeHtml(project.sub_jenis_proyek)}</span>` : ""}</td>
         <td>${percentage.format(project.persentase_kenaikan)}%</td>
         ${cells}<td><span class="projection-amount">${rupiah.format(project.total)}</span></td>
         <td><div class="table-actions">
@@ -188,13 +225,13 @@
     grid.style.setProperty("--projection-amount-content", `${Math.ceil(widest)}px`);
   }
 
-  function setReport(report, params, settings) {
+  function setReport(report, params) {
     if (detail.open) detail.close();
     renderReport(report);
     params.set("tahun", report.tahun);
     activeQuery = params;
     activeReport = report;
-    activeSettings = settings;
+    syncUrl(params);
     syncActions();
   }
 
@@ -203,21 +240,16 @@
     const requestId = new AbortController();
     reportRequest = requestId;
     try {
-      let settings = settingsFor(params.get("tahun"));
-      const getReport = async () => (await request(`/api/proyeksi-pendapatan?${params}`, {
-        signal: requestId.signal, penyesuaian: settings
-      })).json();
+      const getReport = async () => (await request(`/api/proyeksi-pendapatan?${params}`, { signal: requestId.signal })).json();
       let report = await getReport();
       if (requestId.signal.aborted) return;
-      if (!storagePrefix && report.pengguna_id) {
-        storagePrefix = `bisboard:proyeksi-pendapatan:${report.pengguna_id}`;
-        settings = settingsFor(report.tahun);
-        if (settings.length) {
+      try {
+        if (await migrateLegacySettings(report)) {
           params.set("tahun", report.tahun);
           report = await getReport();
         }
-      }
-      if (!requestId.signal.aborted) setReport(report, params, settings);
+      } catch {}
+      if (!requestId.signal.aborted) setReport(report, params);
     } catch (error) {
       if (!requestId.signal.aborted) {
         showTableMessage(table, error.message);
@@ -257,8 +289,14 @@
     nameInput.value = project.nama_proyek_proyeksi;
     increaseInput.value = String(project.persentase_kenaikan);
     editorError.hidden = true;
-    $("projectionEditorContext").textContent = `${project.nama_proyek} · ${activeReport.tahun}`;
+    $("projectionEditorContext").textContent = project.sewa
+      ? `${project.nama_proyek} · ${activeReport.tahun} · Sewa: berlaku untuk semua order proyek ini`
+      : `${project.nama_proyek} · ${activeReport.tahun}`;
     $("projectionEditorBase").textContent = rupiah.format(project.total_awal);
+    const diubah = project.diubah_pada ? new Date(project.diubah_pada) : null;
+    $("projectionEditorScope").textContent = diubah && !Number.isNaN(diubah.getTime())
+      ? `Terakhir diubah${project.diubah_oleh ? ` oleh ${project.diubah_oleh}` : ""} pada ${lastChanged.format(diubah)}. Perubahan berlaku untuk semua pengguna pada tahun ${activeReport.tahun}.`
+      : `Belum pernah diubah. Perubahan disimpan di database dan berlaku untuk semua pengguna pada tahun ${activeReport.tahun}.`;
     tampilkanPerkiraan();
     editor.showModal();
   }
@@ -278,7 +316,9 @@
     const month = project?.bulan[index];
     if (!month) return;
 
-    $("projectionDetailContext").textContent = `${project.nama_proyek_proyeksi} · ${months[index]} ${activeReport.tahun}`;
+    $("projectionDetailContext").textContent = project.sewa
+      ? `${project.nama_proyek_proyeksi} · ${sewaText(project.sewa).req} · ${sewaText(project.sewa).order} · ${months[index]} ${activeReport.tahun}`
+      : `${project.nama_proyek_proyeksi} · ${months[index]} ${activeReport.tahun}`;
     $("projectionDetailTotal").textContent = rupiah.format(month.nominal);
     $("projectionDetailRows").innerHTML = month.termin.map(termin => `
       <tr><td>${escapeHtml(termin.tanggal.split("-").reverse().join("/"))}</td>
@@ -295,12 +335,12 @@
   table.addEventListener("change", syncActions);
   holdTable.addEventListener("change", syncActions);
 
-  async function applySettings(settings) {
+  async function applyChanges(changes) {
     const params = activeQuery;
-    const response = await request(`/api/proyeksi-pendapatan?${params}`, { penyesuaian: settings });
-    const report = await response.json();
-    storeSettings(report.tahun, settings);
-    setReport(report, params, settings);
+    // Simpan ke database lebih dulu, lalu tampilkan versi terakhir dari server.
+    await saveChanges(params.get("tahun"), changes);
+    const report = await (await request(`/api/proyeksi-pendapatan?${params}`)).json();
+    setReport(report, params);
   }
 
   async function moveProjects(tbody, hold, status) {
@@ -308,10 +348,10 @@
     const projects = selectedProjects(tbody);
     if (projects.length === 0) return;
 
-    const settings = updateSettings(projects, { hold });
     movingHold = true;
     year.disabled = true;
     projectType.disabled = true;
+    projectSubType.disabled = true;
     search.disabled = true;
     holdStatus.hidden = true;
     restoreStatus.hidden = true;
@@ -320,7 +360,7 @@
     status.hidden = false;
     syncActions();
     try {
-      await applySettings(settings);
+      await applyChanges(projects.map(id => ({ proyek_id: id, hold })));
       status.textContent = hold
         ? `${projects.length} proyek dipindahkan ke Hold.`
         : `${projects.length} proyek dikembalikan ke proyeksi.`;
@@ -331,6 +371,7 @@
       movingHold = false;
       year.disabled = false;
       projectType.disabled = false;
+      projectSubType.disabled = false;
       search.disabled = false;
       syncActions();
     }
@@ -350,13 +391,21 @@
     const nama = nameInput.value.trim();
     const alias = nama === editingProject.nama_proyek ? "" : nama;
     const persen = Number(increaseInput.value || 0);
-    const settings = updateSettings([projectId], { nama_proyek_proyeksi: alias, persentase_kenaikan: persen });
+    // Kirim hanya field yang diubah agar tidak menimpa perubahan orang lain.
+    const change = { proyek_id: projectId };
+    const aliasLama = editingProject.nama_proyek_proyeksi === editingProject.nama_proyek ? "" : editingProject.nama_proyek_proyeksi;
+    if (alias !== aliasLama) change.nama_proyek_proyeksi = alias;
+    if (persen !== Number(editingProject.persentase_kenaikan)) change.persentase_kenaikan = persen;
+    if (Object.keys(change).length === 1) {
+      editor.close();
+      return;
+    }
 
     saving = true;
     for (const control of [editorSave, editorCancel, nameInput, increaseInput]) control.disabled = true;
     editorError.hidden = true;
     try {
-      await applySettings(settings);
+      await applyChanges([change]);
       editor.close();
       search.focus();
     } catch (error) {
@@ -377,7 +426,7 @@
     exportStatus.hidden = true;
     exportButton.textContent = "Menyiapkan Excel…";
     try {
-      const response = await request(`/api/proyeksi-pendapatan/export?${params}`, { penyesuaian: activeSettings });
+      const response = await request(`/api/proyeksi-pendapatan/export?${params}`);
       if (!response.headers.get("Content-Type")?.includes("spreadsheetml.sheet")) {
         throw new Error("File Excel belum tersedia.");
       }
@@ -404,13 +453,20 @@
     updateFilters();
   });
   year.addEventListener("change", () => updateFilters());
-  projectType.addEventListener("change", () => updateFilters());
+  projectType.addEventListener("change", () => {
+    // Sub jenis bergantung pada Jenis Proyek, jadi pilihan lama dikosongkan.
+    projectSubType.value = "";
+    updateFilters();
+  });
+  projectSubType.addEventListener("change", () => updateFilters());
   search.addEventListener("input", () => updateFilters(200));
 
   const initialYear = initialQuery.get("tahun");
   if (/^[1-9]\d{3}$/.test(initialYear || "")) year.add(new Option(initialYear, initialYear, true, true));
   const initialType = initialQuery.get("jenis_proyek")?.trim();
   if (initialType) projectType.add(new Option(initialType, initialType.toLocaleLowerCase("id-ID"), true, true));
+  const initialSubType = initialQuery.get("sub_jenis_proyek")?.trim();
+  if (initialSubType) projectSubType.add(new Option(initialSubType, initialSubType.toLocaleLowerCase("id-ID"), true, true));
   search.value = (initialQuery.get("search") || "").slice(0, 150);
   updateFilters();
 })();

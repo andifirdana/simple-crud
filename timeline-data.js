@@ -74,6 +74,9 @@ function buatQueryTimeline(uploadTersedia) {
 
               NULL::integer AS quantity,
               NULL::text AS no_req_klien,
+              NULL::integer AS proyek_sewa_order_id,
+              NULL::text AS sub_jenis_order,
+              NULL::text AS nama_proyek_sewa,
 
               COALESCE(
                 kategori_data.kategori,
@@ -274,6 +277,21 @@ function buatQueryTimeline(uploadTersedia) {
               master_cabang.nama_cabang,
               sewa_order.quantity,
               sewa_order.no_req_klien,
+              sewa_order.id AS proyek_sewa_order_id,
+
+              /* Nama sub jenis produk order: kolom teks bisa berisi nama atau ID jenis_proyek;
+                 jika kosong pakai relasi master produk. Tanpa fallback 'Sewa' agar kosong tampil "—". */
+              COALESCE(
+                CASE
+                  WHEN BTRIM(sewa_produk.sub_jenis_proyek) ~ '^[0-9]+$'
+                  THEN NULLIF(BTRIM(sub_jenis_order_ref.name), '')
+                  ELSE NULLIF(BTRIM(sewa_produk.sub_jenis_proyek), '')
+                END,
+                NULLIF(BTRIM(sub_jenis_master_ref.name), '')
+              ) AS sub_jenis_order,
+
+              /* Nama proyek asli; nama_proyek pada baris Sewa berisi Nomor PR demi kompatibilitas. */
+              NULLIF(BTRIM(proyek.nama_proyek), '') AS nama_proyek_sewa,
 
               /* Kategori = proyek yang dipilih */
               CASE
@@ -329,6 +347,15 @@ function buatQueryTimeline(uploadTersedia) {
               ON master_cabang.id =
                  sewa_order.cabang_id
 
+            /* Dibandingkan sebagai teks agar tidak ada cast angka yang bisa gagal. */
+            LEFT JOIN public.jenis_proyek sub_jenis_order_ref
+              ON sub_jenis_order_ref.id::text =
+                 BTRIM(sewa_produk.sub_jenis_proyek)
+
+            LEFT JOIN public.jenis_proyek sub_jenis_master_ref
+              ON sub_jenis_master_ref.id =
+                 master_produk.sub_jenis_proyek_id
+
             CROSS JOIN tanggal_acuan
 
             WHERE
@@ -381,6 +408,9 @@ function buatQueryTimeline(uploadTersedia) {
             timeline.nama_cabang,
             timeline.quantity,
             timeline.no_req_klien,
+            timeline.proyek_sewa_order_id,
+            timeline.sub_jenis_order,
+            timeline.nama_proyek_sewa,
             timeline.kategori,
 
             (
@@ -441,6 +471,9 @@ function buatQueryTimeline(uploadTersedia) {
             )
 
             AND ($10::boolean = FALSE OR timeline.proyek_id IS NULL)
+            AND ($11::date IS NULL OR timeline.tanggal_akhir >= $11::date)
+            AND ($12::date IS NULL OR
+              CASE WHEN $13::boolean THEN timeline.tanggal_akhir ELSE timeline.tanggal_mulai END <= $12::date)
 
             /* Filter jenis diterapkan sebelum hitung total dan pagination. */
             AND (
@@ -517,11 +550,22 @@ function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 });
 }
 
+function validDate(value) {
+  if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
 async function listTimeline(pool, query, user, { all = false } = {}) {
-  for (const key of ["search", "jenis_proyek", "bulan", "status", "mode", "page", "limit", "unassigned"]) {
+  for (const key of ["search", "jenis_proyek", "bulan", "status", "mode", "page", "limit", "unassigned", "from", "to", "akhir_saja"]) {
     if (query[key] !== undefined && typeof query[key] !== "string") {
       throw badRequest(`Parameter ${key} tidak valid.`);
     }
+  }
+  const from = query.from ?? null;
+  const to = query.to ?? null;
+  if ((from !== null && !validDate(from)) || (to !== null && !validDate(to)) || (from && to && from > to)) {
+    throw badRequest("Rentang tanggal Timeline tidak valid.");
   }
   const page = all ? 1 : Math.max(Number(query.page) || 1, 1);
   const limit = all ? 10001 : Math.min(Math.max(Number(query.limit) || 25, 1), 100);
@@ -536,7 +580,7 @@ async function listTimeline(pool, query, user, { all = false } = {}) {
   const unassigned = query.unassigned === "1";
   const params = [
     search, bulan, limit, (page - 1) * limit, status,
-    mode === "contract-overview", user.isAdmin, user.id, jenis, unassigned
+    mode === "contract-overview", user.isAdmin, user.id, jenis, unassigned, from, to, query.akhir_saja === "1"
   ];
   let result;
   let uploadTersedia = true;
@@ -562,4 +606,4 @@ async function listTimeline(pool, query, user, { all = false } = {}) {
   };
 }
 
-module.exports = { listTimeline, TIMELINE_SQL, kolomUploadTimelineBelumAda };
+module.exports = { listTimeline, TIMELINE_SQL, kolomUploadTimelineBelumAda, validDate };

@@ -449,9 +449,13 @@ function hitungEndDate(
 // REQ-001, REQ-002, REQ-003
 // =====================================================
 
+// Saat impor Excel (hingga 10.000 order), rujukan dihitung sekali di akhir
+// agar tidak membaca ulang seluruh No Req Klien untuk setiap order.
+let tundaRujukanKontrak = false;
+
 function updateRujukanKontrak() {
 
-  if (!nomorRujukan) {
+  if (!nomorRujukan || tundaRujukanKontrak) {
     return;
   }
 
@@ -3749,3 +3753,302 @@ document.addEventListener(
 
   }
 );
+
+// =====================================================
+// UPLOAD ORDER DARI EXCEL
+//
+// Template dan pembacaan file memakai API yang sama
+// dengan halaman Proyek Sewa Detail.
+// - No Req Klien belum ada di form  -> order baru
+// - No Req Klien ada di satu order  -> kolom terisi
+//   memperbarui order tersebut
+// =====================================================
+
+const KOLOM_ORDER_EXCEL = [
+  "no_req_klien",
+  "tanggal_req_klien",
+  "quantity",
+  "lokasi",
+  "tanggal_do",
+  "no_do"
+];
+
+const KOLOM_WAJIB_ORDER_BARU = KOLOM_ORDER_EXCEL.slice(0, 4);
+
+const previewOrderExcelForm = new WeakMap();
+
+function namaCabangForm(item) {
+  return String(
+    item?.nama_cabang ||
+    item?.nama ||
+    item?.cabang ||
+    `Cabang ${item?.id}`
+  ).trim();
+}
+
+function kunciNoReqForm(nomor) {
+  return String(nomor ?? "").trim().toLocaleLowerCase("id-ID");
+}
+
+function nomorProdukForm(productItem) {
+  return [...productContainer.querySelectorAll(".product-item")].indexOf(productItem) + 1;
+}
+
+function orderKosongForm(orderItem) {
+  return !orderItem.dataset.orderId &&
+    !orderItem.querySelector(".lokasiSelect")?.value &&
+    String(orderItem.querySelector(".quantityOrder")?.value || "1") === "1" &&
+    [".noReqKlien", ".tanggalReqKlien", ".tanggalDO", ".noDO"].every(
+      selector => !orderItem.querySelector(selector)?.value.trim()
+    );
+}
+
+function rencanaOrderExcelForm(rows) {
+  const indeksForm = new Map();
+  productContainer.querySelectorAll(".order-item").forEach(orderItem => {
+    const kunci = kunciNoReqForm(orderItem.querySelector(".noReqKlien")?.value);
+    if (!kunci) return;
+    if (!indeksForm.has(kunci)) indeksForm.set(kunci, new Set());
+    indeksForm.get(kunci).add(orderItem);
+  });
+
+  const nomorFile = new Map();
+  for (const row of rows) {
+    const kunci = kunciNoReqForm(row.no_req_klien);
+    if (kunci) nomorFile.set(kunci, (nomorFile.get(kunci) || 0) + 1);
+  }
+
+  return rows.map(row => {
+    const errors = { ...(row.errors || {}) };
+    const kunci = kunciNoReqForm(row.no_req_klien);
+    const cocok = [...(indeksForm.get(kunci) || [])];
+    const target = cocok.length === 1 ? cocok[0] : null;
+
+    if (!errors.no_req_klien) {
+      if (!kunci) errors.no_req_klien = "No Req Klien wajib diisi.";
+      else if (nomorFile.get(kunci) > 1) errors.no_req_klien = "No Req Klien berulang di file ini.";
+      else if (cocok.length > 1) errors.no_req_klien = "Nomor ini dipakai lebih dari satu order di form. Perbaiki di form terlebih dahulu.";
+    }
+
+    let quantity = null;
+    if (row.quantity && !errors.quantity) {
+      quantity = Number(row.quantity);
+      if (
+        !/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(row.quantity) ||
+        !Number.isInteger(quantity) || quantity < 1 || quantity > 2147483647
+      ) {
+        errors.quantity = "Gunakan bilangan bulat antara 1 dan 2.147.483.647.";
+        quantity = null;
+      }
+    }
+
+    let cabangId = null;
+    if (row.lokasi && !errors.lokasi) {
+      const lokasi = String(row.lokasi).trim().toLocaleLowerCase("id-ID");
+      const cabang = masterCabang.filter(
+        item => namaCabangForm(item).toLocaleLowerCase("id-ID") === lokasi
+      );
+      if (cabang.length === 1) cabangId = cabang[0].id;
+      else errors.lokasi = cabang.length === 0
+        ? "Lokasi tidak ditemukan. Gunakan nama dari daftar Lokasi."
+        : "Nama lokasi cocok dengan lebih dari satu cabang.";
+    }
+
+    if (!target && !errors.no_req_klien) {
+      for (const kolom of KOLOM_WAJIB_ORDER_BARU) {
+        if (!String(row[kolom] ?? "").trim() && !errors[kolom]) errors[kolom] = "Wajib diisi untuk order baru.";
+      }
+    }
+
+    const nilai = {
+      cabang_id: cabangId,
+      quantity,
+      no_req_klien: String(row.no_req_klien ?? "").trim(),
+      tanggal_req_klien: row.tanggal_req_klien || null,
+      tanggal_do: row.tanggal_do || null,
+      no_do: String(row.no_do ?? "").trim() || null
+    };
+
+    return { row, errors, target, nilai, valid: Object.keys(errors).length === 0 };
+  });
+}
+
+function renderPreviewOrderExcelForm(preview) {
+  const { rows, confirmButton, table, tbody, message } = preview;
+  table.hidden = rows.length === 0;
+  if (rows.length === 0) {
+    confirmButton.disabled = true;
+    tbody.replaceChildren();
+    return [];
+  }
+
+  const rencana = rencanaOrderExcelForm(rows);
+  const invalid = rencana.filter(item => !item.valid).length;
+  const update = rencana.filter(item => item.valid && item.target).length;
+  const baru = rencana.length - invalid - update;
+  confirmButton.disabled = invalid > 0;
+
+  message.textContent = invalid
+    ? `${invalid} baris perlu diperbaiki. Lihat pesan pada kolom yang ditandai, lalu unggah ulang file.`
+    : `${baru} order baru${update ? ` dan ${update} order yang diperbarui` : ""} siap ditambahkan.`;
+
+  tbody.innerHTML = rencana.map(({ row, errors, target, valid }) => {
+    const cells = KOLOM_ORDER_EXCEL.map(kolom => {
+      const value = escapeHtml(row[kolom] ?? "");
+      return errors[kolom]
+        ? `<td class="order-excel-invalid">${value}<small class="order-excel-error">${escapeHtml(errors[kolom])}</small></td>`
+        : `<td>${value}</td>`;
+    }).join("");
+
+    let keterangan = "Perlu diperbaiki";
+    if (valid && target) {
+      const produk = target.closest(".product-item");
+      keterangan = `<small class="order-excel-note">Memperbarui order di Produk ${nomorProdukForm(produk)}. Kolom kosong tidak diubah.</small>`;
+    } else if (valid) {
+      keterangan = "Order baru";
+    } else {
+      const lain = Object.entries(errors).filter(([kolom]) => !KOLOM_ORDER_EXCEL.includes(kolom));
+      keterangan = escapeHtml(lain.map(([, pesan]) => pesan).join(" ") || keterangan);
+    }
+
+    return `<tr><th scope="row">${escapeHtml(row.baris)}</th>${cells}<td>${keterangan}</td></tr>`;
+  }).join("");
+
+  return rencana;
+}
+
+function terapkanOrderExcelForm(productItem, rencana) {
+  const produkDiubah = new Set([productItem]);
+  const kosong = [...productItem.querySelectorAll(".order-item")].filter(orderKosongForm);
+  const ditandai = [];
+
+  tundaRujukanKontrak = true;
+  try {
+    for (const { target, nilai } of rencana) {
+      if (target) {
+        const isi = (selector, value) => {
+          if (value == null || value === "") return;
+          const input = target.querySelector(selector);
+          if (input) input.value = String(value);
+        };
+        isi(".quantityOrder", nilai.quantity);
+        isi(".tanggalReqKlien", nilai.tanggal_req_klien);
+        isi(".tanggalDO", nilai.tanggal_do);
+        isi(".noDO", nilai.no_do);
+        if (nilai.cabang_id) {
+          const lokasi = target.querySelector(".lokasiSelect");
+          lokasi.value = String(nilai.cabang_id);
+          lokasi.dispatchEvent(new Event("change"));
+        }
+        produkDiubah.add(target.closest(".product-item"));
+        ditandai.push(target);
+      } else {
+        const orderItem = tambahOrder(productItem, nilai);
+        if (orderItem) ditandai.push(orderItem);
+      }
+    }
+  } finally {
+    tundaRujukanKontrak = false;
+  }
+
+  // Order awal yang masih kosong diganti oleh baris dari Excel.
+  if (rencana.some(item => !item.target)) kosong.forEach(orderItem => orderItem.remove());
+
+  produkDiubah.forEach(item => hitungProduk(item));
+  updateRujukanKontrak();
+  hitungTotalProyek();
+
+  ditandai.forEach(orderItem => orderItem.classList.add("order-excel-highlight"));
+  setTimeout(() => ditandai.forEach(orderItem => orderItem.classList.remove("order-excel-highlight")), 4000);
+  ditandai[0]?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function siapkanPreviewOrderExcelForm(productItem) {
+  let preview = previewOrderExcelForm.get(productItem);
+  if (preview) return preview;
+
+  const panel = productItem.querySelector(".order-excel-preview");
+  preview = {
+    panel,
+    input: panel.querySelector(".order-excel-file-input"),
+    fileName: panel.querySelector(".order-excel-file"),
+    confirmButton: panel.querySelector(".order-excel-confirm"),
+    table: panel.querySelector(".order-excel-table-wrap"),
+    tbody: panel.querySelector("tbody"),
+    message: panel.querySelector(".order-excel-message"),
+    rows: [],
+    request: null
+  };
+  previewOrderExcelForm.set(productItem, preview);
+
+  const tutup = () => {
+    preview.request?.abort();
+    preview.rows = [];
+    preview.tbody.replaceChildren();
+    panel.hidden = true;
+    productItem.querySelector(".btnUploadOrderExcel")?.focus();
+  };
+
+  panel.querySelector(".order-excel-close").addEventListener("click", tutup);
+
+  preview.confirmButton.addEventListener("click", () => {
+    // Hitung ulang karena isi form bisa berubah setelah preview dibuat.
+    const rencana = renderPreviewOrderExcelForm(preview);
+    if (preview.confirmButton.disabled || rencana.length === 0) return;
+
+    const update = rencana.filter(item => item.target);
+    if (update.length) {
+      const daftar = update.slice(0, 8).map(item => `${item.nilai.no_req_klien} (Produk ${nomorProdukForm(item.target.closest(".product-item"))})`);
+      if (update.length > 8) daftar.push(`dan ${update.length - 8} order lainnya`);
+      if (!confirm(`No Req Klien berikut sudah ada di form. Perbarui order tersebut?\n\n${daftar.join("\n")}\n\nKolom yang kosong di Excel mempertahankan nilai lama.`)) return;
+    }
+
+    terapkanOrderExcelForm(productItem, rencana);
+    tutup();
+  });
+
+  preview.input.addEventListener("change", async () => {
+    const file = preview.input.files[0];
+    if (!file) return;
+    preview.input.value = "";
+    preview.request?.abort();
+    preview.rows = [];
+    preview.fileName.textContent = file.name;
+    panel.hidden = false;
+    renderPreviewOrderExcelForm(preview);
+
+    if (!/\.xlsx$/i.test(file.name) || file.size > 20 * 1024 * 1024) {
+      preview.message.textContent = "Pilih satu file Excel .xlsx dengan ukuran maksimal 20 MB.";
+      return;
+    }
+
+    const request = new AbortController();
+    preview.request = request;
+    preview.message.textContent = "Membaca file Excel…";
+    const body = new FormData();
+    body.append("file", file);
+
+    try {
+      const result = await fetchJSON("/api/proyek-sewa/order/excel-preview", {
+        method: "POST",
+        body,
+        signal: request.signal
+      });
+      if (request.signal.aborted || !productItem.isConnected) return;
+      preview.rows = Array.isArray(result.rows) ? result.rows : [];
+      renderPreviewOrderExcelForm(preview);
+    } catch (error) {
+      if (!request.signal.aborted && productItem.isConnected) preview.message.textContent = error.message;
+    }
+  });
+
+  return preview;
+}
+
+productContainer?.addEventListener("click", event => {
+  const tombol = event.target.closest(".btnUploadOrderExcel");
+  if (!tombol) return;
+  const productItem = tombol.closest(".product-item");
+  if (!productItem) return;
+  siapkanPreviewOrderExcelForm(productItem).input.click();
+});

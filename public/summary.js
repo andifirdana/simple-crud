@@ -1672,6 +1672,58 @@
   }
 
   // ======================================================
+  // KARTU RINGKASAN (mengikuti hasil filter)
+  // Kartu hanya ada di summary.html; halaman lain dilewati.
+  // ======================================================
+
+  function renderKpi(rows) {
+    const target = id => document.getElementById(id);
+
+    if (!target("smKpiProyek")) {
+      return;
+    }
+
+    const set = (id, text) => {
+      const el = target(id);
+      if (el) el.textContent = text;
+    };
+
+    if (state.loading) {
+      ["smKpiProyek", "smKpiKontrak", "smKpiDibayar", "smKpiBelum", "smKpiBelumLengkap"]
+        .forEach(id => set(id, "—"));
+      set("smKpiProyekNote", "Memuat data…");
+      return;
+    }
+
+    const valid = rows.filter(row => !row.error);
+    const clients = valid.map(row => row.client).filter(Boolean);
+    const kontrak = sum(clients.map(client => number(client.kontrak)));
+    const dibayar = sum(clients.map(client => number(client.dibayar)));
+    const belum = sum(
+      clients.map(client => Math.max(number(client.kontrak) - number(client.dibayar), 0))
+    );
+    const belumLengkap = valid.filter(row => finalSummary(row) !== "Lengkap").length;
+    const gagal = rows.length - valid.length;
+
+    set("smKpiProyek", fmt.format(rows.length));
+    set(
+      "smKpiProyekNote",
+      rows.length === state.rows.length
+        ? "Seluruh proyek yang dapat Anda akses"
+        : `Hasil filter dari ${fmt.format(state.rows.length)} proyek`
+    );
+    set("smKpiKontrak", rupiah(round(kontrak)));
+    set("smKpiDibayar", rupiah(round(dibayar)));
+    set("smKpiBelum", rupiah(round(belum)));
+    set("smKpiBelumLengkap", fmt.format(belumLengkap));
+    set(
+      "smKpiLengkapNote",
+      `${fmt.format(valid.length - belumLengkap)} proyek lengkap` +
+        (gagal ? ` · ${fmt.format(gagal)} gagal dimuat` : "")
+    );
+  }
+
+  // ======================================================
   // RENDER TABEL
   // ======================================================
 
@@ -1972,6 +2024,8 @@
     // ====================================================
     // PAGINATION DAN INFORMASI
     // ====================================================
+
+    renderKpi(rows);
 
     $("smResult").textContent =
       `${rows.length} dari ` +
@@ -3312,13 +3366,13 @@
 
     const filterLabels = {
       smPengadaan:
-        "STATUS PENGADAAN KLIEN",
+        "Status Pengadaan Klien",
 
       smKontrak:
-        "STATUS KONTRAK KLIEN",
+        "Status Kontrak Klien",
 
       smKlien:
-        "NAMA KLIEN"
+        "Nama Klien"
     };
 
     Object.entries(

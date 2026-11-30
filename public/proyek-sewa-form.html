@@ -347,6 +347,125 @@
       font-size: 14px;
     }
 
+    .order-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .order-header-actions,
+    .order-excel-buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .order-excel-preview {
+      margin-bottom: 14px;
+      padding: 14px;
+      background: #ffffff;
+      border: 1px solid #c7d2fe;
+      border-radius: 10px;
+    }
+
+    .order-excel-preview[hidden],
+    .order-excel-table-wrap[hidden] {
+      display: none;
+    }
+
+    .order-excel-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .order-excel-header h4 {
+      margin: 0;
+      color: #111827;
+      font-size: 14px;
+    }
+
+    .order-excel-file {
+      margin: 4px 0 0;
+      color: #64748b;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .order-excel-help {
+      margin: 10px 0 0;
+      color: #475569;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .order-excel-message {
+      margin: 8px 0 0;
+      color: #1e293b;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .order-excel-table-wrap {
+      max-height: 360px;
+      margin-top: 10px;
+      overflow: auto;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+    }
+
+    .order-excel-table {
+      width: 100%;
+      min-width: 860px;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .order-excel-table th,
+    .order-excel-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid #eef2f7;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .order-excel-table thead th {
+      position: sticky;
+      top: 0;
+      background: #f1f5f9;
+      color: #334155;
+      font-weight: 700;
+    }
+
+    .order-excel-table td.order-excel-invalid {
+      background: #fef2f2;
+      color: #991b1b;
+    }
+
+    .order-excel-error,
+    .order-excel-note {
+      display: block;
+      margin-top: 3px;
+      font-size: 11px;
+    }
+
+    .order-excel-error {
+      color: #b91c1c;
+    }
+
+    .order-excel-note {
+      color: #92400e;
+    }
+
+    .order-item.order-excel-highlight {
+      border-color: #818cf8;
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+    }
+
     .order-container {
       display: flex;
       flex-direction: column;
@@ -1218,7 +1337,71 @@
               Order
             </h3>
 
+            <div class="order-header-actions">
+              <a
+                class="btn btn-secondary"
+                href="/api/proyek-sewa/order/excel-template"
+                download="template-order.xlsx"
+              >
+                Unduh Template Excel
+              </a>
+
+              <button
+                type="button"
+                class="btn btn-secondary btnUploadOrderExcel"
+              >
+                Upload Excel
+              </button>
+            </div>
+
           </div>
+
+
+          <section class="order-excel-preview" aria-label="Preview Order Excel" hidden>
+            <input
+              class="order-excel-file-input"
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              hidden
+            >
+
+            <div class="order-excel-header">
+              <div>
+                <h4>Preview Order Excel</h4>
+                <p class="order-excel-file"></p>
+              </div>
+
+              <div class="order-excel-buttons">
+                <button type="button" class="btn btn-secondary order-excel-close">Tutup</button>
+                <button type="button" class="btn btn-primary order-excel-confirm" disabled>Tambahkan ke Order</button>
+              </div>
+            </div>
+
+            <p class="order-excel-help">
+              Order baru wajib berisi No Req Klien, Tanggal Req Klien, Quantity, dan Lokasi.
+              Jika No Req Klien sudah ada di form, kolom yang diisi akan memperbarui order tersebut.
+            </p>
+
+            <p class="order-excel-message" role="status"></p>
+
+            <div class="order-excel-table-wrap" role="region" aria-label="Baris order dari Excel" tabindex="0" hidden>
+              <table class="order-excel-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Baris</th>
+                    <th scope="col">No Req Klien</th>
+                    <th scope="col">Tanggal Req Klien</th>
+                    <th scope="col">Quantity</th>
+                    <th scope="col">Lokasi</th>
+                    <th scope="col">Tanggal DO</th>
+                    <th scope="col">No DO</th>
+                    <th scope="col">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </section>
 
 
           <div class="order-container">
@@ -1594,7 +1777,7 @@
 
   <script src="/layout.js"></script>
   <script src="/sidebar.js"></script>
-  <script src="/proyek-sewa-form.js"></script>
+  <script src="/proyek-sewa-form.js?v=order-excel-3"></script>
 
 
 </body>

@@ -3351,6 +3351,88 @@ function nilaiTerminKlien(termin, nilaiFinal) {
   return { nominal, persentase };
 }
 
+function buatToolbarExcelTermin(sumber, relasiId, termin) {
+  const id = String(relasiId ?? "");
+  if (!/^[1-9]\d*$/.test(id) || !termin?.length) return "";
+
+  return `
+    <div class="termin-excel-actions" data-termin-sumber="${sumber}" data-termin-relasi="${id}">
+      <button type="button" class="btn btn-secondary" data-termin-excel-action="unduh">Unduh Data Excel</button>
+      <button type="button" class="btn btn-secondary" data-termin-excel-action="upload">Upload Excel</button>
+      <input type="file" accept=".xlsx" data-termin-excel-file hidden>
+      <small class="termin-excel-status" role="status"></small>
+    </div>`;
+}
+
+let terminExcelSedangBerjalan = false;
+
+async function prosesExcelTermin(toolbar, file) {
+  if (terminExcelSedangBerjalan) return;
+  terminExcelSedangBerjalan = true;
+
+  const { terminSumber, terminRelasi } = toolbar.dataset;
+  const url = `/api/proyek/${encodeURIComponent(proyekId)}/termin-excel/${terminSumber}/${terminRelasi}`;
+  const selector = `[data-termin-sumber="${terminSumber}"][data-termin-relasi="${terminRelasi}"]`;
+  const status = (pesan, error = false) => {
+    const target = (document.querySelector(selector) || toolbar).querySelector(".termin-excel-status");
+    target.textContent = pesan;
+    target.classList.toggle("is-error", error);
+  };
+  const aturTombol = disabled => document.querySelectorAll("[data-termin-excel-action]")
+    .forEach(tombol => { tombol.disabled = disabled; });
+
+  aturTombol(true);
+  status(file ? "Memproses Excel…" : "Menyiapkan unduhan…");
+  try {
+    const body = file ? new FormData() : undefined;
+    if (file) body.append("file", file);
+    const response = await fetch(url, file ? { method: "POST", body } : { cache: "no-store" });
+    if (!response.ok) {
+      const result = await response.json().catch(() => null);
+      throw new Error(result?.error || "Gagal memproses Excel termin pembayaran.");
+    }
+
+    if (file) {
+      const { diperbarui } = await response.json();
+      if (diperbarui > 0) await loadDetail();
+      status(diperbarui > 0 ? `${diperbarui} termin berhasil diperbarui.` : "Tidak ada perubahan termin.");
+    } else {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(await response.blob());
+      link.download = `termin-${terminSumber}-${terminRelasi}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      status("");
+    }
+  } catch (error) {
+    status(error.message, true);
+  } finally {
+    terminExcelSedangBerjalan = false;
+    aturTombol(false);
+  }
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-termin-excel-action]");
+  if (!button || terminExcelSedangBerjalan) return;
+  const toolbar = button.closest(".termin-excel-actions");
+  if (button.dataset.terminExcelAction === "upload") {
+    toolbar.querySelector("[data-termin-excel-file]").click();
+  } else {
+    prosesExcelTermin(toolbar);
+  }
+});
+
+document.addEventListener("change", event => {
+  const input = event.target;
+  if (!input.matches("[data-termin-excel-file]")) return;
+  const file = input.files[0];
+  input.value = "";
+  if (file) prosesExcelTermin(input.closest(".termin-excel-actions"), file);
+});
+
 function renderTermin(
   klien
 ) {
@@ -3372,6 +3454,11 @@ function renderTermin(
     )
       ? klien.termin
       : [];
+
+  const toolbarExcel = document.getElementById("terminExcelKlien");
+  if (toolbarExcel) {
+    toolbarExcel.innerHTML = buatToolbarExcelTermin("klien", klien?.proyek_klien_id, termin);
+  }
 
 
   const totalTerminElement =
@@ -8280,6 +8367,7 @@ const nilaiFinalPartner =
                 </button>
               </div>
 
+              ${buatToolbarExcelTermin("partner", item.proyek_partner_id, item.termin)}
               ${terminHtml}
             </div>
 

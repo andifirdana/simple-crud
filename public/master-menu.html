@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Master Menu - Bisboard</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/master-menu.css?v=5">
+</head>
+<body class="master-menu-page">
+  <div class="app-layout">
+    <div id="sidebarContainer"></div>
+
+    <main class="main-content">
+      <div class="mm-container">
+
+        <header class="mm-header">
+          <div>
+            <h1>Master Menu</h1>
+            <p>Kelola menu sidebar: nama, kode, URL, icon, parent, urutan, status, dan group.</p>
+          </div>
+          <button type="button" class="mm-btn mm-btn-primary" id="mmTambah" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            Tambah Menu
+          </button>
+        </header>
+
+        <dl class="mm-summary" aria-label="Ringkasan menu">
+          <div class="mm-stat mm-stat-featured"><dt>Total Menu</dt><dd id="mmTotal">0</dd></div>
+          <div class="mm-stat"><dt>Aktif</dt><dd id="mmAktif">0</dd></div>
+          <div class="mm-stat"><dt>Nonaktif</dt><dd id="mmNonaktif">0</dd></div>
+          <div class="mm-stat"><dt>Group Menu</dt><dd id="mmGroup">0</dd></div>
+        </dl>
+
+        <section class="mm-panel mm-filter" role="search" aria-label="Filter menu">
+          <label class="mm-search">
+            <span class="mm-sr">Cari menu</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input type="search" id="mmCari" placeholder="Cari nama, kode, URL, icon, parent, atau role" autocomplete="off">
+          </label>
+          <label class="mm-field">
+            <span class="mm-sr">Group Menu</span>
+            <select id="mmFilterGroup"><option value="">Semua Group</option></select>
+          </label>
+          <label class="mm-field">
+            <span class="mm-sr">Hak Akses</span>
+            <select id="mmFilterRole"><option value="">Semua Hak Akses</option></select>
+          </label>
+          <label class="mm-field">
+            <span class="mm-sr">Status</span>
+            <select id="mmFilterStatus">
+              <option value="">Semua Status</option>
+              <option value="Aktif">Aktif</option>
+              <option value="Nonaktif">Nonaktif</option>
+            </select>
+          </label>
+          <button type="button" class="mm-btn mm-btn-secondary" id="mmReset">Reset</button>
+        </section>
+
+        <p class="mm-alert mm-alert-error" id="mmError" role="alert" hidden></p>
+        <p class="mm-alert mm-alert-success" id="mmNotice" role="status" hidden></p>
+        <p class="mm-alert mm-alert-info" id="mmInfoAkses" hidden>Anda hanya dapat melihat data. Penambahan, perubahan, dan penghapusan menu hanya untuk admin.</p>
+
+        <section class="mm-panel mm-table-panel" aria-labelledby="mmJudulTabel">
+          <div class="mm-table-head">
+            <h2 id="mmJudulTabel">Daftar Menu</h2>
+            <span id="mmJumlah" class="mm-count">Memuat…</span>
+          </div>
+          <div class="mm-table-wrap">
+            <table class="mm-table">
+              <thead>
+                <tr>
+                  <th scope="col" class="mm-col-id">ID</th>
+                  <th scope="col">Nama Menu</th>
+                  <th scope="col">URL</th>
+                  <th scope="col">Icon</th>
+                  <th scope="col">Parent</th>
+                  <th scope="col" class="mm-col-num">Urutan</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Hak Akses</th>
+                  <th scope="col">Group Menu</th>
+                  <th scope="col">Diperbarui</th>
+                  <th scope="col" class="mm-col-aksi" id="mmKolomAksi" hidden>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="mmBody">
+                <tr><td colspan="11" class="mm-empty">Memuat data menu…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Form tambah / ubah -->
+  <dialog class="mm-dialog" id="mmDialog" aria-labelledby="mmDialogJudul">
+    <form id="mmForm" method="dialog" novalidate>
+      <header class="mm-dialog-head">
+        <div>
+          <h2 id="mmDialogJudul">Tambah Menu</h2>
+          <p id="mmDialogSub">Lengkapi data menu sidebar.</p>
+        </div>
+        <button type="button" class="mm-icon-btn" data-tutup aria-label="Tutup">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <div class="mm-dialog-body">
+        <div class="mm-form-grid">
+          <label class="mm-field">
+            <span>Nama Menu <b aria-hidden="true">*</b></span>
+            <input name="nama_menu" required maxlength="100" placeholder="Dashboard">
+          </label>
+          <label class="mm-field">
+            <span>Kode Menu <b aria-hidden="true">*</b></span>
+            <input name="kode_menu" required maxlength="100" placeholder="DASHBOARD" pattern="[A-Za-z0-9_.\-]+" autocapitalize="off" spellcheck="false">
+            <small>Unik. Huruf, angka, titik, garis bawah, atau tanda hubung, tanpa spasi.</small>
+          </label>
+          <label class="mm-field">
+            <span>URL</span>
+            <input name="url" maxlength="255" placeholder="/dashboard.html" spellcheck="false">
+            <small>Halaman internal yang diawali "/". Kosongkan untuk menu induk tanpa halaman.</small>
+          </label>
+          <label class="mm-field">
+            <span>Icon</span>
+            <input name="icon" maxlength="100" placeholder="dashboard" spellcheck="false">
+          </label>
+          <label class="mm-field">
+            <span>Group Menu</span>
+            <input name="group_menu" maxlength="100" placeholder="Overview" list="mmDaftarGroup">
+            <datalist id="mmDaftarGroup"></datalist>
+          </label>
+          <label class="mm-field">
+            <span>Parent Menu</span>
+            <select name="parent_id"><option value="">Tanpa parent</option></select>
+          </label>
+          <label class="mm-field">
+            <span>Urutan</span>
+            <input name="urutan" type="number" min="0" max="9999" step="1" inputmode="numeric" placeholder="Otomatis">
+            <small>Kosongkan saat menambah untuk urutan terakhir di group.</small>
+          </label>
+          <fieldset class="mm-field mm-status-field">
+            <legend>Status</legend>
+            <div class="mm-segmented">
+              <label><input type="radio" name="status" value="Aktif" checked><span>Aktif</span></label>
+              <label><input type="radio" name="status" value="Nonaktif"><span>Nonaktif</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="mm-field mm-akses-field">
+            <legend>Hak Akses</legend>
+            <div class="mm-akses-bar">
+              <span id="mmAksesRingkas" class="mm-akses-ringkas">Semua role dapat membuka menu ini</span>
+              <span class="mm-akses-tools">
+                <button type="button" class="mm-link" id="mmAksesSemua">Pilih semua</button>
+                <button type="button" class="mm-link" id="mmAksesKosong">Kosongkan</button>
+              </span>
+            </div>
+            <div class="mm-akses-list" id="mmAksesList" role="group" aria-describedby="mmAksesInfo"></div>
+            <small id="mmAksesInfo">Role sama dengan pilihan di Master PIC. Pilih satu atau lebih role; jika tidak ada yang dipilih, menu dapat dibuka semua role. admin selalu dapat membuka semua menu, Legal diatur khusus untuk menu Kontrak.</small>
+          </fieldset>
+        </div>
+        <dl class="mm-meta" id="mmMeta" hidden>
+          <div><dt>ID</dt><dd id="mmMetaId">-</dd></div>
+          <div><dt>Dibuat</dt><dd id="mmMetaDibuat">-</dd></div>
+          <div><dt>Diperbarui</dt><dd id="mmMetaDiubah">-</dd></div>
+        </dl>
+        <p class="mm-alert mm-alert-error" id="mmFormError" role="alert" hidden></p>
+      </div>
+
+      <footer class="mm-dialog-foot">
+        <button type="button" class="mm-btn mm-btn-secondary" data-tutup>Batal</button>
+        <button type="submit" class="mm-btn mm-btn-primary" id="mmSimpan">Simpan</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- Konfirmasi hapus -->
+  <dialog class="mm-dialog mm-dialog-sm" id="mmHapusDialog" aria-labelledby="mmHapusJudul">
+    <div class="mm-dialog-body mm-confirm">
+      <span class="mm-confirm-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+      </span>
+      <h2 id="mmHapusJudul">Hapus menu?</h2>
+      <p id="mmHapusTeks">Menu akan dihapus permanen.</p>
+      <p class="mm-alert mm-alert-error" id="mmHapusError" role="alert" hidden></p>
+    </div>
+    <footer class="mm-dialog-foot">
+      <button type="button" class="mm-btn mm-btn-secondary" data-tutup>Batal</button>
+      <button type="button" class="mm-btn mm-btn-danger" id="mmHapusYa">Hapus</button>
+    </footer>
+  </dialog>
+
+  <script src="/layout.js"></script>
+  <script src="/sidebar.js"></script>
+  <script src="/master-menu.js?v=3"></script>
+</body>
+</html>

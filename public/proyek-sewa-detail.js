@@ -711,6 +711,55 @@ async function loadDetail() {
 
 
 // =====================================================
+// RUJUKAN KONTRAK
+// Server menyusun nomor_rujukan dari No Req Klien yang
+// digabung dengan ", "; nomor ditampilkan apa adanya.
+// =====================================================
+
+function daftarRujukanKontrak(nilai) {
+  return String(nilai ?? "")
+    .split(", ")
+    .map(item => item.trim())
+    .filter(Boolean);
+}
+
+function renderRujukanKontrak(nilai) {
+  const target = document.getElementById("detailRujukan");
+  if (!target) return;
+  const daftar = daftarRujukanKontrak(nilai);
+
+  if (daftar.length === 0) {
+    target.textContent = "-";
+    return;
+  }
+
+  const pertama = document.createElement("span");
+  pertama.className = "rujukan-utama";
+  pertama.textContent = daftar[0];
+  target.replaceChildren(pertama);
+
+  if (daftar.length > 1) {
+    const tombol = document.createElement("button");
+    tombol.type = "button";
+    tombol.className = "link-button";
+    tombol.textContent = `Lihat semua (${daftar.length})`;
+    tombol.addEventListener("click", () => {
+      const list = document.getElementById("rujukanList");
+      list?.replaceChildren(...daftar.map(nomor => {
+        const item = document.createElement("li");
+        item.textContent = nomor;
+        return item;
+      }));
+      setText("rujukanJumlah", `${daftar.length} nomor rujukan kontrak`);
+      bukaModal("modalRujukan");
+      document.querySelector("#modalRujukan .modal-close")?.focus();
+    });
+    target.append(tombol);
+  }
+}
+
+
+// =====================================================
 // RENDER DETAIL
 // =====================================================
 
@@ -747,9 +796,11 @@ function renderDetail(result) {
   setText(
     "detailTitle",
     proyek.nomor_pr
-      ? `Detail ${proyek.nomor_pr}`
-      : "Detail Proyek Sewa"
+      ? `Proyek Sewa ${proyek.nomor_pr}`
+      : "Proyek Sewa"
   );
+
+  document.title = `${proyek.nomor_pr ? `Proyek Sewa ${proyek.nomor_pr}` : "Detail Proyek Sewa"} - Bisboard`;
 
   setText(
     "detailSubtitle",
@@ -840,6 +891,11 @@ function renderDetail(result) {
     )
   );
 
+  const semuaOrder = produk.flatMap(item => Array.isArray(item.orders) ? item.orders : []);
+  const totalQuantity = semuaOrder.reduce((total, order) => total + angka(order.quantity), 0);
+  setText("summaryQuantity", new Intl.NumberFormat("id-ID").format(totalQuantity));
+  setText("summaryQuantityNote", `Total quantity dari ${semuaOrder.length} order`);
+
 
   // =================================================
   // INFORMASI
@@ -858,11 +914,7 @@ function renderDetail(result) {
     )
   );
 
-  setText(
-    "detailRujukan",
-    proyek.nomor_rujukan ||
-    "-"
-  );
+  renderRujukanKontrak(proyek.nomor_rujukan);
 
   setText(
     "detailKlien",
@@ -1491,6 +1543,11 @@ function renderProduk(produk) {
     return;
   }
 
+  const produkTertutup = new Set(Array.from(
+    container.querySelectorAll(".inline-product-card.is-collapsed[data-product-id]"),
+    product => product.dataset.productId
+  ));
+
   container.innerHTML =
     produk
       .map(
@@ -1501,6 +1558,13 @@ function renderProduk(produk) {
           )
       )
       .join("");
+
+  container.querySelectorAll(".inline-product-card").forEach(product => {
+    if (!panelProdukSudahDirender || produkTertutup.has(product.dataset.productId)) {
+      aturPanelProduk(product, false);
+    }
+  });
+  panelProdukSudahDirender = true;
 
   if (modeEditProduk) {
     initPencarianProdukLokasiInline(
@@ -1523,794 +1587,436 @@ function renderProduk(produk) {
 }
 
 // =====================================================
-// PRODUK HTML
+// PRODUK HTML (PANEL BUKA-TUTUP + TABEL ORDER)
+// Kelas lama (.inline-product-card, .inline-order-row, .inlineXxx,
+// .btnTambahOrderInline, .btnUploadOrderExcel, .btnHapusOrderInline)
+// dipertahankan agar alur hitung, validasi, Excel, dan simpan tetap sama.
 // =====================================================
+
+let panelProdukCounter = 0;
+// Saat halaman dibuka/di-refresh, semua panel produk dimulai dalam keadaan tertutup.
+// Render ulang berikutnya (ganti mode lihat/edit, setelah simpan) mempertahankan
+// panel yang sedang dibuka atau ditutup pengguna.
+let panelProdukSudahDirender = false;
+
+const IKON_CHEVRON = `<svg class="product-panel-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
+const IKON_CARI = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>`;
+const IKON_UNDUH = `<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>`;
+const IKON_UNGGAH = `<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4M5 19h14"/></svg>`;
+
+function ringkasanProduk(subJenis, durasi, hargaItem) {
+  return [
+    String(subJenis || "").trim() || "—",
+    `${angka(durasi)} Bulan`,
+    `${rupiah(hargaItem)} / item / bulan`
+  ].join(" · ");
+}
+
+function labelJumlahOrder(jumlah) {
+  return `${jumlah} order`;
+}
+
+function buatMenuAksi(label, items) {
+  return `
+    <div class="row-menu">
+      <button type="button" class="row-menu-toggle" aria-haspopup="true" aria-expanded="false"
+        aria-label="${escapeHtml(label)}" title="Aksi">⋯</button>
+      <div class="row-menu-list" role="menu" hidden>
+        ${items.map(item => `
+          <button type="button" role="menuitem" class="row-menu-item ${item.className || ""}" ${item.attrs || ""}>
+            ${escapeHtml(item.label)}
+          </button>`).join("")}
+      </div>
+    </div>`;
+}
+
+function buatToolbarOrder(edit, produkTersedia) {
+  const upload = edit
+    ? `<button type="button" class="btn btn-order-upload btnUploadOrderExcel" disabled title="Pilih produk terlebih dahulu untuk upload Excel">${IKON_UNGGAH}Upload Excel</button>`
+    : `<button type="button" class="btn btn-order-upload" data-view-action="upload" ${produkTersedia ? "" : "disabled"}>${IKON_UNGGAH}Upload Excel</button>`;
+  const tambah = edit
+    ? `<button type="button" class="btn btn-order-add btnTambahOrderInline">+ Tambah Order</button>`
+    : `<button type="button" class="btn btn-order-add" data-view-action="tambah-order">+ Tambah Order</button>`;
+
+  return `
+    <div class="order-toolbar">
+      <label class="order-search">
+        ${IKON_CARI}
+        <input type="search" class="order-search-input" placeholder="Cari No Req Klien atau lokasi…"
+          aria-label="Cari order berdasarkan No Req Klien atau lokasi" autocomplete="off">
+      </label>
+      <div class="inline-order-buttons">
+        <a class="btn btn-order-template" href="/api/proyek-sewa/order/excel-template" download="template-order.xlsx">${IKON_UNDUH}Unduh Template Excel</a>
+        ${upload}
+        ${tambah}
+      </div>
+    </div>`;
+}
+
+function buatTabelOrder(isiBaris) {
+  return `
+    <div class="order-table-wrap">
+      <table class="order-table inline-order-list">
+        <thead>
+          <tr>
+            <th scope="col">No Req Klien</th>
+            <th scope="col">Lokasi</th>
+            <th scope="col" class="num">Qty</th>
+            <th scope="col" class="num">Harga / Bulan</th>
+            <th scope="col" class="num">Total Harga</th>
+            <th scope="col" class="aksi">Aksi</th>
+          </tr>
+        </thead>
+        <tbody class="order-empty-search" hidden>
+          <tr><td colspan="6">Tidak ada order yang cocok dengan pencarian.</td></tr>
+        </tbody>
+        ${isiBaris}
+      </table>
+    </div>`;
+}
 
 function buatProdukInline(
   item = {},
   index = 0
 ) {
+  const orders = Array.isArray(item.orders) ? item.orders : [];
+  const bodyId = `produk-panel-${++panelProdukCounter}`;
+  const edit = modeEditProduk;
 
-  const orders =
-    Array.isArray(
-      item.orders
-    )
-      ? item.orders
-      : [];
+  const header = `
+    <div class="inline-product-header product-panel-header">
+      <button type="button" class="product-panel-toggle" data-toggle-product aria-expanded="true" aria-controls="${bodyId}">
+        ${IKON_CHEVRON}
+        <span class="product-panel-heading">
+          <span class="inline-product-title product-panel-index">Produk ${index + 1}</span>
+          <span class="product-panel-name">${escapeHtml(item.item_produk || (edit ? "Produk baru" : "-"))}</span>
+          <span class="product-panel-meta">${escapeHtml(ringkasanProduk(item.sub_jenis_proyek, item.durasi_bulan, item.harga_per_item))}</span>
+        </span>
+      </button>
+      <div class="product-panel-side">
+        <span class="product-panel-count">${labelJumlahOrder(orders.length || (edit ? 1 : 0))}</span>
+        ${edit ? `<button type="button" class="btn btn-danger btnHapusProdukInline">Hapus Produk</button>` : ""}
+      </div>
+    </div>`;
 
-
-  // =================================================
-  // MODE LIHAT
-  // =================================================
-
-  if (!modeEditProduk) {
+  // ---------------- MODE LIHAT ----------------
+  if (!edit) {
+    const baris = orders.length
+      ? orders.map(order => buatOrderInlineView(order)).join("")
+      : `<tbody class="order-empty"><tr><td colspan="6">Belum ada order.</td></tr></tbody>`;
 
     return `
-      <div
-        class="inline-product-card"
-        data-product-id="${item.id || ""}"
-      >
-
-        <div class="inline-product-header">
-
-          <div class="inline-product-title">
-            Produk ${index + 1}
-          </div>
-
-        </div>
-
-
-        <div class="inline-product-body">
-
-
-          <div class="inline-product-grid">
-
-
-            <div class="inline-form-group">
-
-              <label>
-                Produk
-              </label>
-
-              <div class="inline-view-value">
-                ${escapeHtml(
-                  item.item_produk ||
-                  "-"
-                )}
-              </div>
-
-            </div>
-
-
-            <div class="inline-form-group">
-
-              <label>
-                Harga / Item / Bulan
-              </label>
-
-              <div class="inline-view-value">
-                ${rupiah(
-                  item.harga_per_item
-                )}
-              </div>
-
-            </div>
-
-
-            <div class="inline-form-group">
-
-              <label>
-                Sub Jenis Proyek
-              </label>
-
-              <div class="inline-view-value">
-                ${escapeHtml(
-                  item.sub_jenis_proyek ||
-                  "-"
-                )}
-              </div>
-
-            </div>
-
-
-            <div class="inline-form-group">
-
-              <label>
-                Durasi
-              </label>
-
-              <div class="inline-view-value">
-                ${angka(
-                  item.durasi_bulan
-                )} Bulan
-              </div>
-
-            </div>
-
-
-          </div>
-
-
+      <div class="inline-product-card product-panel" data-product-id="${escapeHtml(item.id || "")}">
+        ${header}
+        <div class="inline-product-body product-panel-body" id="${bodyId}">
           <div class="inline-order-section">
-
-            <div class="inline-order-header">
-
-              <h3>
-                Order
-              </h3>
-
-            </div>
-
-
-            <div class="inline-order-list">
-
-              ${
-                orders.length > 0
-
-                  ? orders
-                      .map(
-                        order =>
-                          buatOrderInlineView(
-                            order
-                          )
-                      )
-                      .join("")
-
-                  : `
-                    <div class="message">
-                      Belum ada order.
-                    </div>
-                  `
-              }
-
-            </div>
-
+            ${buatToolbarOrder(false, Boolean(item.produk_id))}
+            ${buatTabelOrder(baris)}
           </div>
-
         </div>
-
-      </div>
-    `;
-
+      </div>`;
   }
 
-
-  // =================================================
-  // MODE EDIT
-  // =================================================
-
+  // ---------------- MODE EDIT ----------------
   return `
     <div
-      class="inline-product-card"
-
-      data-product-id="${
-        item.id ||
-        ""
-      }"
-
-      data-original-produk-id="${
-        item.produk_id ||
-        ""
-      }"
-
-      data-original-harga="${
-        angka(
-          item.harga_per_item
-        )
-      }"
+      class="inline-product-card product-panel is-editing"
+      data-product-id="${escapeHtml(item.id || "")}"
+      data-original-produk-id="${escapeHtml(item.produk_id || "")}"
+      data-original-harga="${angka(item.harga_per_item)}"
     >
-
-      <div class="inline-product-header">
-
-        <div class="inline-product-title">
-          Produk ${index + 1}
-        </div>
-
-
-        <button
-          type="button"
-          class="btn btn-danger btnHapusProdukInline"
-        >
-          Hapus Produk
-        </button>
-
-      </div>
-
-
-      <div class="inline-product-body">
-
+      ${header}
+      <div class="inline-product-body product-panel-body" id="${bodyId}">
 
         <div class="inline-product-grid">
-
-
           <div class="inline-form-group">
-
-            <label>
-              Produk
-            </label>
-
-            <select
-              class="inline-control inlineProdukSelect"
-              required
-            >
-              ${buatProdukOptions(
-                item.produk_id
-              )}
+            <label>Produk</label>
+            <select class="inline-control inlineProdukSelect" required>
+              ${buatProdukOptions(item.produk_id)}
             </select>
-
           </div>
-
 
           <div class="inline-form-group">
-
-            <label>
-              Harga / Item / Bulan
-            </label>
-
-            <input
-              type="text"
-              class="inline-control inlineHargaItem"
-              value="${rupiah(
-                item.harga_per_item
-              )}"
-              readonly
-            >
-
+            <label>Harga / Item / Bulan</label>
+            <input type="text" class="inline-control inlineHargaItem" value="${rupiah(item.harga_per_item)}" readonly>
           </div>
-
 
           <div class="inline-form-group">
-
-            <label>
-              Sub Jenis Proyek
-            </label>
-
-            <input
-              type="text"
-              class="inline-control inlineSubJenis"
-              value="${escapeHtml(
-                item.sub_jenis_proyek ||
-                ""
-              )}"
-              readonly
-            >
-
+            <label>Sub Jenis Proyek</label>
+            <input type="text" class="inline-control inlineSubJenis" value="${escapeHtml(item.sub_jenis_proyek || "")}" readonly>
           </div>
-
 
           <div class="inline-form-group">
-
-            <label>
-              Durasi
-            </label>
-
-            <input
-              type="number"
-              min="1"
-              class="inline-control inlineDurasi"
-              value="${Math.max(
-                1,
-                angka(
-                  item.durasi_bulan
-                )
-              )}"
-              required
-            >
-
+            <label>Durasi</label>
+            <input type="number" min="1" class="inline-control inlineDurasi"
+              value="${Math.max(1, angka(item.durasi_bulan))}" required>
           </div>
-
         </div>
 
-
         <div class="inline-order-section">
-
-
-          <div class="inline-order-header">
-
-            <h3>
-              Order
-            </h3>
-
-
-            <div class="inline-order-buttons">
-              <a class="btn btn-secondary" href="/api/proyek-sewa/order/excel-template" download="template-order.xlsx">
-                Unduh Template Excel
-              </a>
-              <button type="button" class="btn btn-secondary btnUploadOrderExcel" disabled>
-                Upload Excel
-              </button>
-              <button type="button" class="btn btn-secondary btnTambahOrderInline">
-                + Tambah Order
-              </button>
-            </div>
-
-          </div>
-
-
-          <div class="inline-order-list">
-
-            ${
-              orders.length > 0
-
-                ? orders
-                    .map(
-                      order =>
-                        buatOrderInline(
-                          order
-                        )
-                    )
-                    .join("")
-
-                : buatOrderInline({}, true)
-            }
-
-          </div>
-
+          ${buatToolbarOrder(true, true)}
+          ${buatTabelOrder(
+            orders.length > 0
+              ? orders.map(order => buatOrderInline(order)).join("")
+              : buatOrderInline({}, true)
+          )}
         </div>
 
       </div>
-
-    </div>
-  `;
-
+    </div>`;
 }
 
 
 // =====================================================
-// ORDER MODE LIHAT
+// ORDER MODE LIHAT (SATU BARIS TABEL PER ID ORDER)
 // =====================================================
+
+function namaLokasiOrder(order) {
+  return order.nama_cabang || order.nama || order.cabang || "";
+}
 
 function buatOrderInlineView(
   order = {}
 ) {
+  const noReq = String(order.no_req_klien ?? "");
+  const lokasi = namaLokasiOrder(order);
+  const cari = `${noReq} ${lokasi}`.toLocaleLowerCase("id-ID");
+  const id = escapeHtml(order.id ?? "");
 
   return `
-    <div class="inline-order-row">
-
-
-      <!-- ==============================
-           BARIS 1
-      =============================== -->
-
-
-      <!-- LOKASI -->
-      <div class="inline-form-group order-lokasi">
-
-        <label>
-          Lokasi
-        </label>
-
-        <div class="inline-view-value">
-          ${escapeHtml(
-            order.nama_cabang ||
-            order.nama ||
-            order.cabang ||
-            "-"
-          )}
-        </div>
-
-      </div>
-
-
-      <!-- QUANTITY -->
-      <div class="inline-form-group order-quantity">
-
-        <label>
-          Quantity
-        </label>
-
-        <div class="inline-view-value">
-          ${angka(
-            order.quantity
-          )}
-        </div>
-
-      </div>
-
-
-      <!-- HARGA / BULAN -->
-      <div class="inline-form-group order-harga-bulan">
-
-        <label>
-          Harga / Bulan
-        </label>
-
-        <div class="inline-view-value">
-          ${rupiah(
-            order.harga_per_bulan
-          )}
-        </div>
-
-      </div>
-
-
-      <!-- TOTAL HARGA -->
-      <div class="inline-form-group order-total-harga">
-
-        <label>
-          Total Harga
-        </label>
-
-        <div class="inline-view-value">
-          ${rupiah(
-            order.total_harga
-          )}
-        </div>
-
-      </div>
-
-
-
-      <!-- ==============================
-           BARIS 2
-      =============================== -->
-
-
-      <!-- NO REQ KLIEN -->
-      <div class="inline-form-group order-no-req">
-
-        <label>
-          No Req Klien
-        </label>
-
-        <div class="inline-view-value">
-          ${escapeHtml(
-            order.no_req_klien ||
-            "-"
-          )}
-        </div>
-
-      </div>
-
-
-      <!-- TANGGAL REQ KLIEN -->
-      <div class="inline-form-group order-tanggal-req">
-
-        <label>
-          Tanggal Req Klien
-        </label>
-
-        <div class="inline-view-value">
-          ${formatTanggal(
-            order.tanggal_req_klien
-          )}
-        </div>
-
-      </div>
-
-
-      <!-- TANGGAL DO -->
-      <div class="inline-form-group order-tanggal-do">
-
-        <label>
-          Tanggal DO
-        </label>
-
-        <div class="inline-view-value">
-          ${formatTanggal(
-            order.tanggal_do
-          )}
-        </div>
-
-      </div>
-
-
-      <!-- NO DO -->
-      <div class="inline-form-group order-no-do">
-
-        <label>
-          No DO
-        </label>
-
-        <div class="inline-view-value">
-          ${escapeHtml(
-            order.no_do ||
-            "-"
-          )}
-        </div>
-
-      </div>
-
-
-      <!-- END DATE -->
-      <div class="inline-form-group order-end-date">
-
-        <label>
-          End Date
-        </label>
-
-        <div class="inline-view-value">
-          ${formatTanggal(
-            order.end_date
-          )}
-        </div>
-
-      </div>
-
-
-    </div>
-  `;
-
+    <tbody class="inline-order-row" data-order-id="${id}" data-search="${escapeHtml(cari)}">
+      <tr>
+        <td class="order-no-req"><span class="order-noreq-text">${escapeHtml(noReq.trim() ? noReq : "—")}</span></td>
+        <td class="order-lokasi">${escapeHtml(lokasi || "—")}</td>
+        <td class="num order-quantity">${formatAngkaTitik(angka(order.quantity))}</td>
+        <td class="num order-harga-bulan">${rupiah(order.harga_per_bulan)}</td>
+        <td class="num order-total-harga">${rupiah(order.total_harga)}</td>
+        <td class="aksi">
+          ${buatMenuAksi(`Aksi order ${noReq || id}`, [
+            { label: "Lihat detail", attrs: `data-view-action="detail-order"` },
+            { label: "Edit order", attrs: `data-view-action="edit-order"` },
+            { label: "Hapus order", className: "is-danger", attrs: `data-view-action="hapus-order"` }
+          ])}
+        </td>
+      </tr>
+    </tbody>`;
 }
+
 
 // =====================================================
 // ORDER MODE EDIT
+// Baris utama = kolom tabel; baris tambahan = field lain
+// (Tanggal Req Klien, Tanggal DO, No DO, End Date).
 // =====================================================
 
 function buatOrderInline(
   order = {},
   barisAwal = false
 ) {
+  // Order baru langsung menampilkan field tambahan karena Tanggal DO menentukan End Date.
+  const tampilkanTambahan = !order.id;
 
   return `
-    <div
+    <tbody
       class="inline-order-row"
-
-      data-order-id="${order.id || ""}"
+      data-order-id="${escapeHtml(order.id || "")}"
       ${barisAwal ? "data-order-awal" : ""}
-
-      data-harga-per-bulan="${angka(
-        order.harga_per_bulan
-      )}"
-
-      data-total-harga="${angka(
-        order.total_harga
-      )}"
+      data-harga-per-bulan="${angka(order.harga_per_bulan)}"
+      data-total-harga="${angka(order.total_harga)}"
     >
-
-
-      <!-- ==============================
-           BARIS 1
-      =============================== -->
-
-
-      <!-- LOKASI -->
-      <div class="inline-form-group order-lokasi">
-
-        <label>
-          Lokasi
-        </label>
-
-        <select
-          class="inline-control inlineCabang"
-          required
-        >
-
-          ${buatCabangOptions(
-            order.cabang_id
-          )}
-
-        </select>
-
-      </div>
-
-
-      <!-- QUANTITY -->
-      <div class="inline-form-group order-quantity">
-
-        <label>
-          Quantity
-        </label>
-
-        <input
-          type="number"
-          min="1"
-          class="inline-control inlineQuantity"
-
-          value="${Math.max(
-            1,
-            angka(
-              order.quantity ||
-              1
-            )
-          )}"
-
-          required
-        >
-
-      </div>
-
-
-      <!-- HARGA / BULAN -->
-      <div class="inline-form-group order-harga-bulan">
-
-        <label>
-          Harga / Bulan
-        </label>
-
-        <input
-          type="text"
-
-          class="
-            inline-control
-            inlineHargaBulan
-          "
-
-          value="${rupiah(
-            order.harga_per_bulan
-          )}"
-
-          readonly
-        >
-
-      </div>
-
-
-      <!-- TOTAL HARGA -->
-      <div class="inline-form-group order-total-harga">
-
-        <label>
-          Total Harga
-        </label>
-
-        <input
-          type="text"
-
-          class="
-            inline-control
-            inlineTotalHarga
-          "
-
-          value="${rupiah(
-            order.total_harga
-          )}"
-
-          readonly
-        >
-
-      </div>
-
-
-
-      <!-- ==============================
-           BARIS 2
-      =============================== -->
-
-
-      <!-- NO REQ KLIEN -->
-      <div class="inline-form-group order-no-req">
-
-        <label>
-          No Req Klien
-        </label>
-
-        <input
-          type="text"
-
-          class="
-            inline-control
-            inlineNoReqKlien
-          "
-
-          value="${escapeHtml(
-            order.no_req_klien ||
-            ""
-          )}"
-
-          placeholder="Opsional"
-        >
-
-      </div>
-
-
-      <!-- TANGGAL REQ KLIEN -->
-      <div class="inline-form-group order-tanggal-req">
-
-        <label>
-          Tanggal Req Klien
-        </label>
-
-        <input
-          type="date"
-
-          class="
-            inline-control
-            inlineTanggalReqKlien
-          "
-
-          value="${tanggalInput(
-            order.tanggal_req_klien
-          )}"
-        >
-
-      </div>
-
-
-      <!-- TANGGAL DO -->
-      <div class="inline-form-group order-tanggal-do">
-
-        <label>
-          Tanggal DO
-        </label>
-
-        <input
-          type="date"
-
-          class="
-            inline-control
-            inlineTanggalDO
-          "
-
-          value="${tanggalInput(
-            order.tanggal_do
-          )}"
-        >
-
-      </div>
-
-
-      <!-- NO DO -->
-      <div class="inline-form-group order-no-do">
-
-        <label>
-          No DO
-        </label>
-
-        <input
-          type="text"
-
-          class="
-            inline-control
-            inlineNoDO
-          "
-
-          value="${escapeHtml(
-            order.no_do ||
-            ""
-          )}"
-
-          placeholder="Opsional"
-        >
-
-      </div>
-
-
-      <!-- END DATE -->
-      <div class="inline-form-group order-end-date">
-
-        <label>
-          End Date
-        </label>
-
-        <input
-          type="date"
-
-          class="
-            inline-control
-            inlineEndDate
-          "
-
-          value="${tanggalInput(
-            order.end_date
-          )}"
-
-          readonly
-        >
-
-      </div>
-
-
-      <!-- HAPUS -->
-      <div class="order-action">
-
-        <button
-          type="button"
-          class="
-            btn
-            btn-danger
-            btnHapusOrderInline
-          "
-        >
-          Hapus Order
-        </button>
-
-      </div>
-
-
-    </div>
-  `;
-
+      <tr class="order-main">
+        <td class="order-no-req">
+          <input type="text" class="inline-control inlineNoReqKlien"
+            value="${escapeHtml(order.no_req_klien || "")}"
+            placeholder="Wajib diisi" aria-label="No Req Klien (wajib)" required>
+        </td>
+
+        <td class="order-lokasi">
+          <select class="inline-control inlineCabang" required aria-label="Lokasi">
+            ${buatCabangOptions(order.cabang_id)}
+          </select>
+        </td>
+
+        <td class="num order-quantity">
+          <input type="number" min="1" class="inline-control inlineQuantity" aria-label="Quantity"
+            value="${Math.max(1, angka(order.quantity || 1))}" required>
+        </td>
+
+        <td class="num order-harga-bulan">
+          <input type="text" class="inline-control inlineHargaBulan" aria-label="Harga / Bulan"
+            value="${rupiah(order.harga_per_bulan)}" readonly>
+        </td>
+
+        <td class="num order-total-harga">
+          <input type="text" class="inline-control inlineTotalHarga" aria-label="Total Harga"
+            value="${rupiah(order.total_harga)}" readonly>
+        </td>
+
+        <td class="aksi">
+          ${buatMenuAksi("Aksi order", [
+            { label: tampilkanTambahan ? "Sembunyikan detail" : "Detail order", attrs: "data-toggle-order-extra" },
+            { label: "Hapus order", className: "is-danger btnHapusOrderInline" }
+          ])}
+        </td>
+      </tr>
+
+      <tr class="order-extra" ${tampilkanTambahan ? "" : "hidden"}>
+        <td colspan="6">
+          <div class="order-extra-grid">
+            <div class="inline-form-group order-tanggal-req">
+              <label>Tanggal Req Klien</label>
+              <input type="date" class="inline-control inlineTanggalReqKlien" value="${tanggalInput(order.tanggal_req_klien)}">
+            </div>
+
+            <div class="inline-form-group order-tanggal-do">
+              <label>Tanggal DO</label>
+              <input type="date" class="inline-control inlineTanggalDO" value="${tanggalInput(order.tanggal_do)}">
+            </div>
+
+            <div class="inline-form-group order-no-do">
+              <label>No DO</label>
+              <input type="text" class="inline-control inlineNoDO" value="${escapeHtml(order.no_do || "")}" placeholder="Opsional">
+            </div>
+
+            <div class="inline-form-group order-end-date">
+              <label>End Date</label>
+              <input type="date" class="inline-control inlineEndDate" value="${tanggalInput(order.end_date)}" readonly>
+            </div>
+          </div>
+        </td>
+      </tr>
+    </tbody>`;
 }
+
+
+// =====================================================
+// PANEL PRODUK: HEADER, PENCARIAN, MENU AKSI
+// =====================================================
+
+function perbaruiHeaderProduk(product, konteks) {
+  if (!product) return;
+  const jumlah = product.querySelectorAll(".inline-order-row").length;
+  const count = product.querySelector(".product-panel-count");
+  if (count) count.textContent = labelJumlahOrder(jumlah);
+  if (!konteks) return;
+  const nama = product.querySelector(".product-panel-name");
+  if (nama) nama.textContent = konteks.master?.item_produk || teksPilihan(product.querySelector(".inlineProdukSelect"), "Produk baru");
+  const meta = product.querySelector(".product-panel-meta");
+  if (meta) {
+    const subJenis = product.querySelector(".inlineSubJenis")?.value;
+    meta.textContent = ringkasanProduk(subJenis, konteks.durasi, konteks.hargaItem);
+  }
+}
+
+function teksPencarianOrder(row) {
+  if (row.dataset.search !== undefined) return row.dataset.search;
+  const noReq = row.querySelector(".inlineNoReqKlien")?.value || "";
+  const lokasi = row.querySelector(".order-lokasi .sewa-search-input")?.value ||
+    teksPilihan(row.querySelector(".inlineCabang"), "");
+  return `${noReq} ${lokasi}`.toLocaleLowerCase("id-ID");
+}
+
+function filterOrderProduk(product) {
+  if (!product) return;
+  const keyword = (product.querySelector(".order-search-input")?.value || "").trim().toLocaleLowerCase("id-ID");
+  let tampil = 0;
+  let total = 0;
+  for (const row of product.querySelectorAll(".inline-order-row")) {
+    total++;
+    // Baris baru (belum tersimpan) selalu terlihat agar tidak "hilang" saat ditambahkan.
+    const cocok = !keyword || !row.dataset.orderId || teksPencarianOrder(row).includes(keyword);
+    row.hidden = !cocok;
+    if (cocok) tampil++;
+  }
+  const kosong = product.querySelector(".order-empty-search");
+  if (kosong) kosong.hidden = !keyword || tampil > 0 || total === 0;
+}
+
+function resetPencarianOrder(product) {
+  const input = product?.querySelector(".order-search-input");
+  if (input && input.value) {
+    input.value = "";
+    filterOrderProduk(product);
+  }
+  const body = product?.querySelector(".product-panel-body");
+  if (body?.hidden) aturPanelProduk(product, true);
+}
+
+function aturPanelProduk(product, buka) {
+  const toggle = product?.querySelector("[data-toggle-product]");
+  const body = product?.querySelector(".product-panel-body");
+  if (!toggle || !body) return;
+  toggle.setAttribute("aria-expanded", String(buka));
+  body.hidden = !buka;
+  product.classList.toggle("is-collapsed", !buka);
+}
+
+function tutupSemuaMenuAksi(kecuali) {
+  document.querySelectorAll(".row-menu-list:not([hidden])").forEach(list => {
+    if (list === kecuali) return;
+    list.hidden = true;
+    list.closest(".row-menu")?.querySelector(".row-menu-toggle")?.setAttribute("aria-expanded", "false");
+  });
+}
+
+function bukaMenuAksi(toggle) {
+  const list = toggle.parentElement.querySelector(".row-menu-list");
+  if (!list) return;
+  const buka = list.hidden;
+  tutupSemuaMenuAksi(list);
+  if (!buka) {
+    list.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+    return;
+  }
+  list.hidden = false;
+  toggle.setAttribute("aria-expanded", "true");
+  // Posisi fixed agar menu tidak terpotong oleh area scroll tabel.
+  const rect = toggle.getBoundingClientRect();
+  const tinggi = list.offsetHeight;
+  const lebar = list.offsetWidth;
+  const atas = rect.bottom + 6 + tinggi > window.innerHeight ? rect.top - tinggi - 6 : rect.bottom + 6;
+  list.style.top = `${Math.max(8, atas)}px`;
+  list.style.left = `${Math.max(8, Math.min(rect.right - lebar, window.innerWidth - lebar - 8))}px`;
+  // preventScroll: fokus tidak boleh menggulir area tabel (akan menutup menu).
+  list.querySelector(".row-menu-item")?.focus({ preventScroll: true });
+}
+
+document.addEventListener("click", event => {
+  const toggle = event.target.closest(".row-menu-toggle");
+  if (toggle) {
+    bukaMenuAksi(toggle);
+    return;
+  }
+  // Klik item menu tetap diteruskan ke handler yang sudah ada, lalu menu ditutup.
+  tutupSemuaMenuAksi();
+});
+
+document.addEventListener("keydown", event => {
+  const list = event.target.closest?.(".row-menu-list");
+  if (event.key === "Escape" && document.querySelector(".row-menu-list:not([hidden])")) {
+    const terbuka = document.querySelector(".row-menu-list:not([hidden])");
+    const toggle = terbuka.closest(".row-menu")?.querySelector(".row-menu-toggle");
+    tutupSemuaMenuAksi();
+    toggle?.focus();
+    return;
+  }
+  if (!list || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+  event.preventDefault();
+  const items = [...list.querySelectorAll(".row-menu-item")];
+  const index = items.indexOf(document.activeElement);
+  const next = (index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+  items[next]?.focus();
+});
+
+window.addEventListener("resize", () => tutupSemuaMenuAksi());
+// Tutup menu saat halaman/area yang memuat tombolnya digulir (posisi fixed jadi tidak sesuai).
+document.addEventListener("scroll", event => {
+  const terbuka = document.querySelector(".row-menu-list:not([hidden])");
+  if (!terbuka) return;
+  const sumber = event.target === document ? document.documentElement : event.target;
+  if (sumber instanceof Node && sumber.contains(terbuka) && !terbuka.contains(sumber)) tutupSemuaMenuAksi();
+}, true);
 
 // =====================================================
 // HITUNG SATU PRODUK
@@ -2353,7 +2059,10 @@ function hitungProdukInline(product, updateGrandTotal = true) {
 
   if (hargaInput) hargaInput.value = rupiah(hargaItem);
   if (subJenisInput) subJenisInput.value = master?.sub_jenis_proyek || master?.nama_sub_jenis_proyek || "";
-  if (tombolUpload) tombolUpload.disabled = !konteks.produkId;
+  if (tombolUpload) {
+    tombolUpload.disabled = !konteks.produkId;
+    tombolUpload.title = konteks.produkId ? "" : "Pilih produk terlebih dahulu untuk upload Excel";
+  }
 
   for (const order of product.querySelectorAll(".inline-order-row")) {
     const quantity = order.querySelector(".inlineQuantity")?.value;
@@ -2371,6 +2080,7 @@ function hitungProdukInline(product, updateGrandTotal = true) {
     if (endDate) endDate.value = hasil.endDate;
   }
 
+  perbaruiHeaderProduk(product, konteks);
   const preview = previewOrderExcel.get(product);
   if (preview) renderPreviewOrderExcel(preview, konteks);
   if (updateGrandTotal) hitungSemuaProduk();
@@ -2508,6 +2218,9 @@ function rencanaOrderExcel(preview) {
 
 function validasiOrderExcel(row) {
   const errors = { ...row.errors };
+  if (!errors.no_req_klien && !String(row.no_req_klien ?? "").trim()) {
+    errors.no_req_klien = "No Req Klien wajib diisi.";
+  }
   const quantity = row.quantity ? Number(row.quantity) : null;
   if (row.quantity && !errors.quantity && (
     !/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(row.quantity) ||
@@ -2603,7 +2316,8 @@ function pilihFileOrderExcel(product, tombolUpload) {
 
   const panel = document.getElementById("orderExcelTemplate").content.firstElementChild.cloneNode(true);
   const list = product.querySelector(".inline-order-list");
-  list.before(panel);
+  // Preview diletakkan di atas area tabel (di luar area scroll horizontal).
+  (list.closest(".order-table-wrap") || list).before(panel);
 
   const preview = {
     panel,
@@ -2682,8 +2396,8 @@ function pilihFileOrderExcel(product, tombolUpload) {
     panel.hidden = false;
     renderPreviewOrderExcel(preview, konteksProdukOrder(product));
 
-    if (!/\.xlsx$/i.test(file.name) || file.size > 10 * 1024 * 1024) {
-      preview.message.textContent = "Pilih satu file Excel .xlsx dengan ukuran maksimal 10 MB.";
+    if (!/\.xlsx$/i.test(file.name) || file.size > 20 * 1024 * 1024) {
+      preview.message.textContent = "Pilih satu file Excel .xlsx dengan ukuran maksimal 20 MB.";
       return;
     }
 
@@ -2867,14 +2581,11 @@ async function aktifkanEditProduk() {
 
     }
 
+    if (modeEditProduk) return;
+
     modeEditProduk =
       true;
 
-
-    const btnEdit =
-      document.getElementById(
-        "btnEditProduk"
-      );
 
     const btnTambah =
       document.getElementById(
@@ -2891,13 +2602,6 @@ async function aktifkanEditProduk() {
         "produkEditActions"
       );
 
-
-    if (btnEdit) {
-
-      btnEdit.style.display =
-        "none";
-
-    }
 
     if (btnTambah) {
 
@@ -2948,20 +2652,6 @@ async function aktifkanEditProduk() {
 
 
 // =====================================================
-// BUTTON EDIT PRODUK
-// =====================================================
-
-document
-  .getElementById(
-    "btnEditProduk"
-  )
-  ?.addEventListener(
-    "click",
-    aktifkanEditProduk
-  );
-
-
-// =====================================================
 // BATAL EDIT PRODUK
 // =====================================================
 
@@ -2976,11 +2666,6 @@ document
       modeEditProduk =
         false;
 
-
-      const btnEdit =
-        document.getElementById(
-          "btnEditProduk"
-        );
 
       const btnTambah =
         document.getElementById(
@@ -2998,17 +2683,10 @@ document
         );
 
 
-      if (btnEdit) {
-
-        btnEdit.style.display =
-          "";
-
-      }
-
       if (btnTambah) {
 
         btnTambah.style.display =
-          "none";
+          "";
 
       }
 
@@ -3048,10 +2726,12 @@ document
   )
   ?.addEventListener(
     "click",
-    () => {
+    async () => {
 
+      // Tombol selalu tampil: dari mode lihat, buka mode edit lebih dulu.
       if (!modeEditProduk) {
-        return;
+        await aktifkanEditProduk();
+        if (!modeEditProduk) return;
       }
 
       const container =
@@ -3099,8 +2779,180 @@ document
 
       hitungSemuaProduk();
 
+      const produkBaru = [...container.querySelectorAll(".inline-product-card")].at(-1);
+      hitungProdukInline(produkBaru, false);
+      produkBaru?.scrollIntoView({ block: "start", behavior: "smooth" });
+      produkBaru?.querySelector(".sewa-search-input, .inlineProdukSelect")?.focus({ preventScroll: true });
+
     }
   );
+
+
+// =====================================================
+// PANEL PRODUK, PENCARIAN ORDER, DAN AKSI MODE LIHAT
+// Aksi di mode lihat membuka mode edit yang sudah ada lalu
+// menjalankan tombol edit yang sama (tambah/upload/hapus order).
+// =====================================================
+
+function cariOrderTersimpan(orderId) {
+  for (const produk of detailProyekSewa?.produk || []) {
+    const order = (produk.orders || []).find(item => String(item.id) === String(orderId));
+    if (order) return { produk, order };
+  }
+  return null;
+}
+
+function cariProdukEdit(productId) {
+  return [...document.querySelectorAll("#productEditContainer .inline-product-card")]
+    .find(card => card.dataset.productId === String(productId ?? ""));
+}
+
+function cariBarisOrder(product, orderId) {
+  return [...(product?.querySelectorAll(".inline-order-row") || [])]
+    .find(row => row.dataset.orderId === String(orderId ?? ""));
+}
+
+async function bukaEditUntukProduk(productId) {
+  if (!modeEditProduk) await aktifkanEditProduk();
+  if (!modeEditProduk) return null;
+  const product = cariProdukEdit(productId);
+  if (product) aturPanelProduk(product, true);
+  return product;
+}
+
+function tampilkanDetailTambahan(row, tampil = true) {
+  const extra = row?.querySelector(".order-extra");
+  if (!extra) return;
+  extra.hidden = !tampil;
+  const tombol = row.querySelector("[data-toggle-order-extra]");
+  if (tombol) tombol.textContent = tampil ? "Sembunyikan detail" : "Detail order";
+}
+
+function fokusOrderEdit(row) {
+  if (!row) return;
+  aturPanelProduk(row.closest(".inline-product-card"), true);
+  row.hidden = false;
+  tampilkanDetailTambahan(row, true);
+  row.scrollIntoView({ block: "center", behavior: "smooth" });
+  row.querySelector(".inlineNoReqKlien")?.focus({ preventScroll: true });
+}
+
+function bukaDetailOrder(orderId, productId) {
+  const data = cariOrderTersimpan(orderId);
+  const grid = document.getElementById("detailOrderGrid");
+  if (!data || !grid) return;
+  const { order, produk } = data;
+  const isi = [
+    ["No Req Klien", String(order.no_req_klien ?? "").trim() ? order.no_req_klien : "—"],
+    ["Produk", produk.item_produk || "-"],
+    ["Lokasi", namaLokasiOrder(order) || "-"],
+    ["Quantity", formatAngkaTitik(order.quantity)],
+    ["Harga / Bulan", rupiah(order.harga_per_bulan)],
+    ["Total Harga", rupiah(order.total_harga)],
+    ["Tanggal Req Klien", formatTanggal(order.tanggal_req_klien)],
+    ["No DO", order.no_do || "-"],
+    ["Tanggal DO", formatTanggal(order.tanggal_do)],
+    ["End Date", formatTanggal(order.end_date)]
+  ];
+  grid.replaceChildren(...isi.map(([label, nilai]) => {
+    const item = document.createElement("div");
+    item.className = "order-detail-item";
+    const dt = document.createElement("dt");
+    dt.textContent = label;
+    const dd = document.createElement("dd");
+    dd.textContent = nilai;
+    item.append(dt, dd);
+    return item;
+  }));
+  const tombolEdit = document.getElementById("btnEditDariDetailOrder");
+  if (tombolEdit) {
+    tombolEdit.dataset.orderId = String(order.id);
+    tombolEdit.dataset.productId = String(productId ?? produk.id ?? "");
+  }
+  bukaModal("modalDetailOrder");
+  document.querySelector("#modalDetailOrder .modal-close")?.focus();
+}
+
+document.getElementById("btnEditDariDetailOrder")?.addEventListener("click", async event => {
+  const { orderId, productId } = event.currentTarget.dataset;
+  tutupModal("modalDetailOrder");
+  const product = await bukaEditUntukProduk(productId);
+  fokusOrderEdit(cariBarisOrder(product, orderId));
+});
+
+document.getElementById("productEditContainer")?.addEventListener("input", event => {
+  if (event.target.matches(".order-search-input")) {
+    filterOrderProduk(event.target.closest(".inline-product-card"));
+  }
+});
+
+document.getElementById("productEditContainer")?.addEventListener("click", async event => {
+  const togglePanel = event.target.closest("[data-toggle-product]");
+  if (togglePanel) {
+    aturPanelProduk(
+      togglePanel.closest(".inline-product-card"),
+      togglePanel.getAttribute("aria-expanded") !== "true"
+    );
+    return;
+  }
+
+  const toggleExtra = event.target.closest("[data-toggle-order-extra]");
+  if (toggleExtra) {
+    const row = toggleExtra.closest(".inline-order-row");
+    const tampil = Boolean(row?.querySelector(".order-extra")?.hidden);
+    tampilkanDetailTambahan(row, tampil);
+    if (tampil) row.querySelector(".order-extra input:not([readonly])")?.focus();
+    return;
+  }
+
+  const aksi = event.target.closest("[data-view-action]");
+  if (!aksi || modeEditProduk || aksi.disabled) return;
+
+  const productId = aksi.closest(".inline-product-card")?.dataset.productId;
+  const orderId = aksi.closest(".inline-order-row")?.dataset.orderId;
+
+  switch (aksi.dataset.viewAction) {
+    case "detail-order":
+      bukaDetailOrder(orderId, productId);
+      return;
+
+    case "edit-order": {
+      const product = await bukaEditUntukProduk(productId);
+      fokusOrderEdit(cariBarisOrder(product, orderId));
+      return;
+    }
+
+    case "hapus-order": {
+      const data = cariOrderTersimpan(orderId);
+      const nomor = String(data?.order.no_req_klien ?? "").trim() || "tanpa No Req Klien";
+      if (!confirm(`Hapus order ${nomor}?\n\nPerubahan tersimpan setelah Anda klik "Simpan Produk & Order".`)) return;
+      const product = await bukaEditUntukProduk(productId);
+      cariBarisOrder(product, orderId)?.querySelector(".btnHapusOrderInline")?.click();
+      return;
+    }
+
+    case "tambah-order": {
+      const product = await bukaEditUntukProduk(productId);
+      product?.querySelector(".btnTambahOrderInline")?.click();
+      fokusOrderEdit([...(product?.querySelectorAll(".inline-order-row") || [])].at(-1));
+      return;
+    }
+
+    case "upload": {
+      const product = await bukaEditUntukProduk(productId);
+      const tombol = product?.querySelector(".btnUploadOrderExcel");
+      if (tombol && !tombol.disabled) tombol.click();
+      return;
+    }
+  }
+});
+
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  for (const id of ["modalDetailOrder", "modalRujukan"]) {
+    if (document.getElementById(id)?.classList.contains("show")) tutupModal(id);
+  }
+});
 
 
 // =====================================================
@@ -3390,47 +3242,113 @@ document
 // BUILD PAYLOAD PRODUK & ORDER
 // =====================================================
 
-function gabungkanDuplikatOrderManual() {
-  const rencana = [];
-  const duplikat = [];
-  for (const entri of indeksNoReqOrder().values()) {
-    if (entri.length < 2) continue;
-    const tersimpan = entri.filter(item => item.nilai.id);
-    if (tersimpan.length > 1) {
-      if (tersimpan.length === entri.length) continue;
-      alert(`No Req Klien ${entri[0].nilai.no_req_klien} punya beberapa order tersimpan. Ubah No DO pada baris order tujuan lalu hapus baris tambahan.`);
-      return false;
-    }
+// No Req Klien harus unik di semua produk & order. Input manual yang
+// memakai nomor yang sudah ada ditolak (tidak lagi digabung otomatis);
+// pembaruan lewat Excel tetap memakai alur preview sendiri.
+function cekDuplikatNoReqManual() {
+  document.querySelectorAll("#productEditContainer .inlineNoReqKlien.is-duplikat").forEach(input => {
+    input.classList.remove("is-duplikat");
+    input.removeAttribute("aria-invalid");
+  });
 
-    const target = tersimpan[0] || entri[0];
-    const sumber = entri.filter(item => item !== target);
-    let nilai = target.nilai;
-    for (const item of sumber) {
-      const masukan = { ...item.nilai };
-      if (masukan.quantity === 1 && item.row.dataset.quantityDiisi !== "true") masukan.quantity = null;
-      nilai = { ...nilai, ...perubahanOrder(nilai, masukan) };
-    }
-    const perubahan = perubahanOrder(target.nilai, nilai);
-    const konteks = target.product.querySelector(".inlineProdukSelect")?.selectedOptions[0]?.textContent.trim();
-    duplikat.push({ nomor: target.nilai.no_req_klien, perubahan, konteks });
-    rencana.push({ target, sumber, perubahan });
-  }
+  const grup = [...indeksNoReqOrder().values()].filter(entri => entri.length > 1);
+  if (grup.length === 0) return true;
 
-  if (!konfirmasiNoReqOrder(duplikat)) return false;
-
-  const produkDiubah = new Set();
-  for (const { target, sumber, perubahan } of rencana) {
-    perbaruiOrderInline(target.row, perubahan);
-    produkDiubah.add(target.product);
-    for (const item of sumber) {
-      item.row.remove();
-      produkDiubah.add(item.product);
+  for (const entri of grup) {
+    for (const { row } of entri) {
+      const input = row.querySelector(".inlineNoReqKlien");
+      input?.classList.add("is-duplikat");
+      input?.setAttribute("aria-invalid", "true");
     }
   }
-  for (const product of produkDiubah) hitungProdukInline(product, false);
-  if (produkDiubah.size) hitungSemuaProduk();
-  return true;
+
+  tampilkanModalNoReq({
+    judul: "No Req Klien tidak boleh sama",
+    teks: `No Req Klien harus unik di semua produk dan order. ${grup.length} nomor dipakai lebih dari satu order:`,
+    daftar: grup.map(entri =>
+      // Tampilkan nomor versi order yang sudah tersimpan bila ada.
+      `${(entri.find(item => item.nilai.id) || entri[0]).nilai.no_req_klien}: ${entri.map(({ row }) => labelBarisOrder(row)).join("; ")}`
+    ),
+    // Fokus ke order yang belum tersimpan (yang baru diketik); jika semua lama, ke baris kedua.
+    input: (grup[0].find(item => !item.nilai.id) || grup[0][1]).row.querySelector(".inlineNoReqKlien"),
+    tombol: "Perbaiki Sekarang"
+  });
+  return false;
 }
+
+// =====================================================
+// MODAL PERINGATAN NO REQ KLIEN (WAJIB / TIDAK BOLEH SAMA)
+// =====================================================
+
+let inputNoReqKosongPertama = null;
+
+function teksPilihan(select, cadangan) {
+  return select?.value ? select.selectedOptions[0]?.textContent.trim() || cadangan : cadangan;
+}
+
+function labelBarisOrder(row) {
+  const product = row.closest(".inline-product-card");
+  const cards = [...document.querySelectorAll("#productEditContainer .inline-product-card")];
+  const namaProduk = teksPilihan(product?.querySelector(".inlineProdukSelect"), "Produk belum dipilih");
+  const indexOrder = [...(product?.querySelectorAll(".inline-order-row") || [])].indexOf(row);
+  const lokasi = teksPilihan(row.querySelector(".inlineCabang"), "lokasi belum dipilih");
+  return `Produk ${cards.indexOf(product) + 1} (${namaProduk}) · Order ${indexOrder + 1} · ${lokasi}`;
+}
+
+function tampilkanModalNoReq({ judul, teks, daftar, input, tombol }) {
+  inputNoReqKosongPertama = input;
+  const modal = document.getElementById("modalNoReqWajib");
+  if (!modal) {
+    alert(`${teks}\n\n${daftar.join("\n")}`);
+    input?.focus();
+    return;
+  }
+  setText("modalNoReqWajibTitle", judul);
+  setText("modalNoReqWajibText", teks);
+  setText("btnIsiNoReqWajib", tombol);
+  document.getElementById("modalNoReqWajibList")?.replaceChildren(...daftar.map(label => {
+    const item = document.createElement("li");
+    item.textContent = label;
+    return item;
+  }));
+  bukaModal("modalNoReqWajib");
+  document.getElementById("btnIsiNoReqWajib")?.focus();
+}
+
+function tampilkanModalNoReqWajib() {
+  const kosong = [...document.querySelectorAll("#productEditContainer .inline-order-row")]
+    .filter(row => !row.querySelector(".inlineNoReqKlien")?.value.trim());
+  if (kosong.length === 0) return;
+
+  tampilkanModalNoReq({
+    judul: "No Req Klien wajib diisi",
+    teks: `No Req Klien wajib diisi pada semua order. ${kosong.length} order masih kosong:`,
+    daftar: kosong.map(labelBarisOrder),
+    input: kosong[0].querySelector(".inlineNoReqKlien"),
+    tombol: "Isi Sekarang"
+  });
+}
+
+// Tanda duplikat hilang begitu nomor diubah.
+document.getElementById("productEditContainer")?.addEventListener("input", event => {
+  if (event.target.matches(".inlineNoReqKlien.is-duplikat")) {
+    event.target.classList.remove("is-duplikat");
+    event.target.removeAttribute("aria-invalid");
+  }
+});
+
+document.getElementById("btnIsiNoReqWajib")?.addEventListener("click", () => {
+  tutupModal("modalNoReqWajib");
+  // Pastikan baris tidak tersembunyi oleh pencarian atau panel yang tertutup.
+  resetPencarianOrder(inputNoReqKosongPertama?.closest(".inline-product-card"));
+  inputNoReqKosongPertama?.scrollIntoView({ block: "center", behavior: "smooth" });
+  inputNoReqKosongPertama?.focus({ preventScroll: true });
+});
+
+document.addEventListener("keydown", event => {
+  const modal = document.getElementById("modalNoReqWajib");
+  if (event.key === "Escape" && modal?.classList.contains("show")) tutupModal("modalNoReqWajib");
+});
 
 function buildProdukOrderPayload() {
 
@@ -3501,7 +3419,18 @@ document
     "click",
     async () => {
 
-      if (!modeEditProduk || !gabungkanDuplikatOrderManual()) return;
+      if (!modeEditProduk) return;
+
+      // No Req Klien wajib diisi, lalu wajib unik di semua produk & order.
+      const noReqKosong = [
+        ...document.querySelectorAll("#productEditContainer .inline-order-row .inlineNoReqKlien")
+      ].find(input => !input.value.trim());
+      if (noReqKosong) {
+        tampilkanModalNoReqWajib();
+        return;
+      }
+
+      if (!cekDuplikatNoReqManual()) return;
 
       const produk =
         buildProdukOrderPayload();
@@ -3657,11 +3586,6 @@ document
         modeEditProduk =
           false;
 
-        const btnEdit =
-          document.getElementById(
-            "btnEditProduk"
-          );
-
         const btnTambah =
           document.getElementById(
             "btnTambahProduk"
@@ -3677,17 +3601,10 @@ document
             "produkEditActions"
           );
 
-        if (btnEdit) {
-
-          btnEdit.style.display =
-            "";
-
-        }
-
         if (btnTambah) {
 
           btnTambah.style.display =
-            "none";
+            "";
 
         }
 
@@ -3788,14 +3705,27 @@ function totalLunasPembayaran(daftar = []) {
   );
 }
 
-function tombolGrupPembayaran(produkId, orderId = "") {
+function tombolGrupPembayaran(produkId, orderId = "", jumlahTermin = 0) {
+  const data = `data-produk-id="${escapeHtml(String(produkId))}" data-order-id="${escapeHtml(String(orderId))}"`;
+  const adaTermin = jumlahTermin > 0;
   return `
     <div class="payment-group-actions">
       <button
         type="button"
+        class="btn btn-secondary payment-group-generate"
+        ${data}
+        ${adaTermin ? 'disabled title="Hapus seluruh termin order ini terlebih dahulu untuk generate ulang."' : ""}
+      >
+        Generate Termin
+      </button>
+      ${adaTermin ? `
+      <button type="button" class="btn btn-secondary payment-group-delete" ${data}>
+        Hapus Semua Termin
+      </button>` : ""}
+      <button
+        type="button"
         class="btn btn-secondary payment-group-edit"
-        data-produk-id="${escapeHtml(String(produkId))}"
-        data-order-id="${escapeHtml(String(orderId))}"
+        ${data}
       >
         Edit
       </button>
@@ -3849,9 +3779,11 @@ function renderPembayaran(
 
   thead.innerHTML = `
   <tr>
+    <th class="payment-check-cell">
+      <input type="checkbox" class="payment-check-all" aria-label="Pilih semua termin">
+    </th>
     <th>No</th>
     <th>Termin</th>
-    <th>Total Harga</th>
     <th>Bulan Dibayar</th>
     <th>Total Dibayar</th>
     <th>Tanggal Tagihan</th>
@@ -3864,6 +3796,22 @@ function renderPembayaran(
 table.classList.add("payment-group-table");
 
 const grupProduk = new Map();
+
+// Semua order ditampilkan (termasuk yang belum punya termin)
+// agar tombol Generate Termin tersedia per order.
+for (const order of orders) {
+  const produkKey = String(order.produk.id);
+  if (!grupProduk.has(produkKey)) {
+    grupProduk.set(produkKey, {
+      nama: order.produk.item_produk || "Produk",
+      lokasi: new Map()
+    });
+  }
+  grupProduk.get(produkKey).lokasi.set(String(order.id), {
+    order,
+    pembayaran: []
+  });
+}
 
 for (const item of pembayaran) {
   const order = orders.find(
@@ -3922,7 +3870,12 @@ for (const [produkKey, grup] of grupProduk.entries()) {
       <tr class="payment-location-group">
         <th colspan="9">
           <div class="payment-group-heading">
-            <span>
+            <span class="payment-group-title">
+              ${order || lokasi.pembayaran.length ? `<input type="checkbox" class="payment-check-group"
+                data-group-key="${escapeHtml(order ? String(order.id) : "tanpa-order")}"
+                ${order ? `data-order-id="${escapeHtml(String(order.id))}"` : ""}
+                aria-label="Pilih semua termin ${escapeHtml(order ? `${order.nama_cabang || "-"} No Req Klien ${String(order.no_req_klien || "").trim() || "—"}` : "tanpa order")}">` : ""}
+              <span>
               ${escapeHtml(
                 order
                   ? order.nama_cabang || "-"
@@ -3932,17 +3885,19 @@ for (const [produkKey, grup] of grupProduk.entries()) {
               ${
                 order
                   ? `<span class="payment-order-note">
-                       Order #${escapeHtml(String(order.id))}
+                       No Req Klien: ${escapeHtml(String(order.no_req_klien || "").trim() || "—")}
                      </span>`
                   : ""
               }
+              </span>
             </span>
 
             ${
               order
                 ? tombolGrupPembayaran(
                     produkKey,
-                    order.id
+                    order.id,
+                    lokasi.pembayaran.length
                   )
                 : ""
             }
@@ -3954,6 +3909,14 @@ for (const [produkKey, grup] of grupProduk.entries()) {
         </th>
       </tr>
     `;
+
+    if (!lokasi.pembayaran.length) {
+      html += `
+        <tr class="payment-empty-row">
+          <td colspan="9">Belum ada termin. Klik Generate Termin untuk membuat termin dari order ini.</td>
+        </tr>
+      `;
+    }
 
     // Lanjutkan kode const daftar dan render termin
     // yang sudah ada di bawah bagian ini.
@@ -3983,19 +3946,17 @@ for (const [produkKey, grup] of grupProduk.entries()) {
             : "payment-status-unpaid";
 
       html += `
-        <tr class="payment-term-row">
+        <tr class="payment-term-row" data-payment-id="${escapeHtml(String(item.id))}">
+          <td class="payment-check-cell">
+            <input type="checkbox" class="payment-check"
+              value="${escapeHtml(String(item.id))}"
+              data-group-key="${escapeHtml(order ? String(order.id) : "tanpa-order")}"
+              aria-label="Pilih ${escapeHtml(item.deskripsi || "termin")}${order ? ` ${escapeHtml(order.nama_cabang || "")}` : ""}">
+          </td>
           <td>${nomor}</td>
 
           <td class="payment-term-name">
             ${escapeHtml(item.deskripsi || "-")}
-          </td>
-
-          <td class="currency">
-            ${
-              order
-                ? rupiahPembayaranSewa(order.total_harga)
-                : "-"
-            }
           </td>
 
           <td>
@@ -4048,6 +4009,9 @@ tbody.innerHTML = html || `
     </td>
   </tr>
 `;
+
+  // Pilihan checklist dibersihkan setiap render ulang.
+  perbaruiPilihanPembayaran();
 
   const totalDibayar = pembayaran
     .filter(
@@ -4514,7 +4478,7 @@ function opsiLokasiPembayaran(
           : "";
 
       const label =
-        `${order.nama_cabang || "-"} · Order #${order.id}` +
+        `${order.nama_cabang || "-"} · No Req Klien ${String(order.no_req_klien || "").trim() || "—"}` +
         (order.no_do
           ? ` · DO ${order.no_do}`
           : "");
@@ -6926,3 +6890,432 @@ document.addEventListener(
 
   }
 );
+
+
+// =====================================================
+// RIWAYAT PEMBAYARAN: GENERATE, HAPUS, DAN BULK STATUS
+// =====================================================
+
+function tambahBulanTanggal(tanggalIso, jumlahBulan) {
+  const [tahun, bulan, hari] = tanggalIso.split("-").map(Number);
+  const hasil = new Date(Date.UTC(tahun, bulan - 1 + jumlahBulan, 1));
+  // Tanggal 29–31 menyesuaikan hari terakhir bulan tujuan (31 Jan + 1 bulan = 28/29 Feb).
+  const hariTerakhir = new Date(Date.UTC(hasil.getUTCFullYear(), hasil.getUTCMonth() + 1, 0)).getUTCDate();
+  hasil.setUTCDate(Math.min(hari, hariTerakhir));
+  return hasil.toISOString().slice(0, 10);
+}
+
+// Aturan termin:
+// - Durasi 1–3 bulan  -> 1 termin
+// - Durasi 4–24 bulan -> 2 termin
+// - Durasi > 24 bulan -> 3 termin
+// Bulan dibagi rata; sisa diberikan ke termin awal (23 -> 12, 11).
+// Termin 1 ditagih pada Tanggal DO, termin berikutnya pada
+// Tanggal DO + total bulan termin sebelumnya.
+// Total nilai = bulan dibayar x total per bulan order.
+function rencanaTerminOrder(order) {
+  const durasi = Number(order?.produk?.durasi_bulan);
+  const tanggalDO = tanggalInput(order?.tanggal_do);
+  const hargaItem = Number(order?.produk?.harga_per_item);
+  const quantity = Number(order?.quantity);
+  const totalPerBulan = Number.isFinite(hargaItem * quantity) && hargaItem * quantity > 0
+    ? hargaItem * quantity
+    : Number(order?.harga_per_bulan) || 0;
+
+  const masalah = [];
+  if (!tanggalDO) masalah.push("Tanggal DO order belum diisi. Isi Tanggal DO di Produk & Order terlebih dahulu.");
+  if (!Number.isInteger(durasi) || durasi <= 0) masalah.push("Durasi produk harus bilangan bulat lebih dari 0.");
+  if (!(totalPerBulan > 0)) masalah.push("Total per bulan order harus lebih dari 0.");
+  if (masalah.length) return { durasi, tanggalDO, totalPerBulan, termin: [], masalah };
+
+  const jumlah = durasi <= 3 ? 1 : durasi <= 24 ? 2 : 3;
+  const dasar = Math.floor(durasi / jumlah);
+  const sisa = durasi % jumlah;
+  const termin = [];
+  let bulanBerjalan = 0;
+  for (let i = 1; i <= jumlah; i++) {
+    const bulan = dasar + (i <= sisa ? 1 : 0);
+    termin.push({
+      nomor: i,
+      deskripsi: `Termin ${i}`,
+      bulan,
+      tanggal_tagihan: tambahBulanTanggal(tanggalDO, bulanBerjalan),
+      nominal: Math.round(bulan * totalPerBulan * 100) / 100
+    });
+    bulanBerjalan += bulan;
+  }
+  return { durasi, tanggalDO, totalPerBulan, termin, masalah };
+}
+
+function cariOrderPembayaran(orderId) {
+  return daftarOrderPembayaran().find(order => String(order.id) === String(orderId));
+}
+
+function pembayaranMilikOrder(orderId) {
+  return (detailProyekSewa?.pembayaran || []).filter(
+    item => String(item.proyek_sewa_order_id) === String(orderId)
+  );
+}
+
+async function simpanPerubahanPembayaran(body) {
+  return fetchJSON(`/api/proyek-sewa/${encodeURIComponent(proyekSewaId)}/pembayaran`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+}
+
+// ---------------- GENERATE TERMIN (PREVIEW, SATU / BANYAK ORDER) ----------------
+
+let generateTerminOrderIds = [];
+
+function labelOrderSingkat(order) {
+  return `${order.nama_cabang || "-"} · No Req Klien ${String(order.no_req_klien || "").trim() || "—"}`;
+}
+
+function analisisGenerateTermin(orderIds) {
+  const unik = [...new Set([].concat(orderIds).map(String))];
+  return unik.map(cariOrderPembayaran).filter(Boolean).map(order => {
+    const rencana = rencanaTerminOrder(order);
+    const masalah = [...rencana.masalah];
+    const ada = pembayaranMilikOrder(order.id).length;
+    if (ada) masalah.unshift(`Sudah memiliki ${ada} termin. Hapus seluruh termin terlebih dahulu untuk generate ulang.`);
+    return { order, rencana, masalah };
+  });
+}
+
+function bukaPreviewGenerateTermin(orderIds) {
+  const hasil = analisisGenerateTermin(orderIds);
+  if (!hasil.length) return;
+  const siap = hasil.filter(item => !item.masalah.length);
+  const dilewati = hasil.filter(item => item.masalah.length);
+  const tunggal = hasil.length === 1;
+  generateTerminOrderIds = siap.map(item => String(item.order.id));
+
+  document.getElementById("generateTerminTitle").textContent =
+    tunggal ? "Generate Termin" : `Generate Termin · ${hasil.length} order`;
+
+  const infoEl = document.getElementById("generateTerminInfo");
+  infoEl.hidden = !tunggal;
+  if (tunggal) {
+    const { order, rencana } = hasil[0];
+    infoEl.innerHTML = [
+      ["Produk", order.produk.item_produk || "-"],
+      ["Lokasi", order.nama_cabang || "-"],
+      ["No Req Klien", String(order.no_req_klien || "").trim() || "—"],
+      ["Tanggal DO", rencana.tanggalDO ? formatTanggal(rencana.tanggalDO) : "Belum diisi"],
+      ["Durasi", Number.isFinite(rencana.durasi) ? `${rencana.durasi} bulan` : "-"],
+      ["Total / Bulan", rupiahPembayaranSewa(rencana.totalPerBulan)]
+    ].map(([label, nilai]) => `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(nilai)}</dd></div>`).join("");
+  }
+
+  const table = document.querySelector("#modalGenerateTermin .generate-termin-table");
+  table.classList.toggle("is-single", tunggal);
+
+  const jumlahTermin = siap.reduce((total, item) => total + item.rencana.termin.length, 0);
+  const message = document.getElementById("generateTerminMessage");
+  message.classList.toggle("is-error", siap.length === 0);
+  if (tunggal) {
+    message.textContent = dilewati.length
+      ? dilewati[0].masalah.join(" ")
+      : `${jumlahTermin} termin akan dibuat dengan status Belum Dibayar.`;
+  } else {
+    message.textContent = [
+      siap.length
+        ? `${jumlahTermin} termin untuk ${siap.length} order akan dibuat dengan status Belum Dibayar.`
+        : "Tidak ada order yang bisa digenerate.",
+      dilewati.length ? `${dilewati.length} order dilewati (lihat keterangan di tabel).` : ""
+    ].filter(Boolean).join(" ");
+  }
+
+  const selOrder = (order, rowspan) => `<td class="generate-col-order" rowspan="${rowspan}">
+      <strong>${escapeHtml(order.produk.item_produk || "-")}</strong>
+      <small>${escapeHtml(labelOrderSingkat(order))}</small>
+      <small>DO ${escapeHtml(order.tanggal_do ? formatTanggal(order.tanggal_do) : "—")} · ${escapeHtml(String(order.produk.durasi_bulan ?? "-"))} bulan</small>
+    </td>`;
+
+  const baris = hasil.map(({ order, rencana, masalah }) => {
+    if (masalah.length) {
+      return tunggal ? "" : `<tr class="generate-skip">${selOrder(order, 1)}<td colspan="6">Dilewati: ${escapeHtml(masalah.join(" "))}</td></tr>`;
+    }
+    return rencana.termin.map((item, index) => `
+      <tr${index === 0 && !tunggal ? ' class="generate-order-start"' : ""}>
+        ${index === 0 && !tunggal ? selOrder(order, rencana.termin.length) : ""}
+        <td>${escapeHtml(item.deskripsi)}</td>
+        <td>${item.bulan.toLocaleString("id-ID")} bulan</td>
+        <td>${escapeHtml(formatTanggal(item.tanggal_tagihan))}</td>
+        <td class="currency">${rupiahPembayaranSewa(rencana.totalPerBulan)}</td>
+        <td class="currency">${rupiahPembayaranSewa(item.nominal)}</td>
+        <td><span class="payment-status payment-status-unpaid">Belum Dibayar</span></td>
+      </tr>`).join("");
+  }).join("");
+  document.getElementById("generateTerminBody").innerHTML =
+    baris || `<tr><td colspan="7" class="message">Preview belum dapat dibuat.</td></tr>`;
+
+  const totalBulan = siap.reduce((total, item) => total + item.rencana.termin.reduce((t, x) => t + x.bulan, 0), 0);
+  const totalNilai = siap.reduce((total, item) => total + item.rencana.termin.reduce((t, x) => t + x.nominal, 0), 0);
+  document.getElementById("generateTerminFoot").innerHTML = siap.length ? `
+    <tr>
+      <th scope="row" class="generate-col-order">Total ${siap.length} order</th>
+      <th scope="row">${tunggal ? "Total" : `${jumlahTermin} termin`}</th>
+      <td>${totalBulan.toLocaleString("id-ID")} bulan</td>
+      <td></td>
+      <td></td>
+      <td class="currency">${rupiahPembayaranSewa(totalNilai)}</td>
+      <td></td>
+    </tr>` : "";
+
+  const tombol = document.getElementById("btnSimpanGenerateTermin");
+  tombol.disabled = siap.length === 0;
+  tombol.textContent = jumlahTermin ? `Simpan ${jumlahTermin} Termin` : "Simpan Termin";
+  bukaModal("modalGenerateTermin");
+}
+
+document.getElementById("btnSimpanGenerateTermin")?.addEventListener("click", async event => {
+  const tombol = event.currentTarget;
+  if (tombol.disabled || !generateTerminOrderIds.length) return;
+
+  // Cek ulang dengan data terbaru sebelum menyimpan.
+  const hasil = analisisGenerateTermin(generateTerminOrderIds);
+  if (!hasil.length || hasil.some(item => item.masalah.length)) {
+    bukaPreviewGenerateTermin(generateTerminOrderIds);
+    return;
+  }
+
+  const pembayaran = hasil.flatMap(({ order, rencana }) => rencana.termin.map(item => ({
+    proyek_sewa_order_id: order.id,
+    deskripsi: item.deskripsi,
+    bulan_dibayar: String(item.bulan),
+    status_pembayaran: "Belum Dibayar",
+    tanggal_tagihan: item.tanggal_tagihan,
+    tanggal_bayar: null
+  })));
+
+  const teksAwal = tombol.textContent;
+  tombol.disabled = true;
+  tombol.textContent = "Menyimpan...";
+  try {
+    await simpanPerubahanPembayaran({ pembayaran, hapus_ids: [] });
+    tutupModal("modalGenerateTermin");
+    await loadDetail();
+    alert(`${pembayaran.length} termin untuk ${hasil.length} order berhasil dibuat.`);
+  } catch (error) {
+    const message = document.getElementById("generateTerminMessage");
+    message.classList.add("is-error");
+    message.textContent = error.message || "Gagal menyimpan termin.";
+    tombol.disabled = false;
+    tombol.textContent = teksAwal;
+  }
+});
+
+// ---------------- HAPUS TERMIN (PER ORDER / TERPILIH) ----------------
+
+async function hapusTerminPembayaran(ids, tombol) {
+  const idSet = new Set(ids.map(String));
+  const daftar = (detailProyekSewa?.pembayaran || []).filter(item => idSet.has(String(item.id)));
+  if (!daftar.length) return false;
+
+  const orderIds = [...new Set(daftar.map(item => String(item.proyek_sewa_order_id ?? "tanpa-order")))];
+  const lunas = daftar.filter(
+    item => normalisasiStatusPembayaranSewa(item.status_pembayaran) === "Sudah Dibayar"
+  ).length;
+  const sasaran = orderIds.length === 1
+    ? (() => { const order = cariOrderPembayaran(orderIds[0]); return order ? `pada order ${labelOrderSingkat(order)}` : ""; })()
+    : `dari ${orderIds.length} order`;
+  const peringatan = lunas ? `\n\nPERHATIAN: ${lunas} termin berstatus Sudah Dibayar ikut terhapus.` : "";
+  if (!confirm(`Hapus ${daftar.length} termin ${sasaran}?${peringatan}\n\nTindakan ini tidak dapat dibatalkan.`)) return false;
+
+  const teksAwal = tombol?.textContent;
+  if (tombol) {
+    tombol.disabled = true;
+    tombol.textContent = "Menghapus...";
+  }
+  try {
+    await simpanPerubahanPembayaran({ pembayaran: [], hapus_ids: daftar.map(item => item.id) });
+    await loadDetail();
+    alert(`${daftar.length} termin berhasil dihapus.`);
+    return true;
+  } catch (error) {
+    alert(error.message || "Gagal menghapus termin.");
+    if (tombol?.isConnected) {
+      tombol.disabled = false;
+      tombol.textContent = teksAwal;
+    }
+    return false;
+  }
+}
+
+document.getElementById("paymentBody")?.addEventListener("click", event => {
+  const generate = event.target.closest(".payment-group-generate");
+  if (generate && !generate.disabled) {
+    bukaPreviewGenerateTermin([generate.dataset.orderId]);
+    return;
+  }
+  const hapus = event.target.closest(".payment-group-delete");
+  if (hapus && !hapus.disabled) {
+    hapusTerminPembayaran(pembayaranMilikOrder(hapus.dataset.orderId).map(item => item.id), hapus);
+  }
+});
+
+// ---------------- CHECKLIST: STATUS, GENERATE, HAPUS ----------------
+
+function hariIniIso() {
+  const sekarang = new Date();
+  return new Date(sekarang.getTime() - sekarang.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function aturFieldTanggalBulk() {
+  const status = document.getElementById("paymentBulkStatus")?.value;
+  const tanggal = document.getElementById("paymentBulkTanggal");
+  const hint = document.getElementById("paymentBulkHint");
+  if (!tanggal) return;
+  const adaTermin = document.querySelectorAll("#paymentBody .payment-check:checked").length > 0;
+  document.getElementById("paymentBulkStatus").disabled = !adaTermin;
+  document.getElementById("paymentBulkTerapkan").disabled = !adaTermin;
+  if (!adaTermin) {
+    tanggal.disabled = true;
+    hint.textContent = "Order yang dicentang belum memiliki termin. Gunakan Generate Termin untuk membuat termin.";
+    return;
+  }
+  if (status === "Belum Dibayar") {
+    tanggal.value = "";
+    tanggal.disabled = true;
+    tanggal.required = false;
+    hint.textContent = "Tanggal dibayar akan dikosongkan untuk status Belum Dibayar.";
+  } else {
+    tanggal.disabled = false;
+    tanggal.required = status === "Sudah Dibayar";
+    if (status === "Sudah Dibayar" && !tanggal.value) tanggal.value = hariIniIso();
+    hint.textContent = status === "Sudah Dibayar"
+      ? "Tanggal dibayar wajib diisi untuk status Sudah Dibayar."
+      : "Tanggal dibayar opsional untuk status Proses. Jika kosong, tanggal dibayar dikosongkan.";
+  }
+}
+
+function pilihanPembayaran() {
+  const tbody = document.getElementById("paymentBody");
+  const terminIds = [...tbody.querySelectorAll(".payment-check:checked")].map(input => input.value);
+  const orderIds = [...tbody.querySelectorAll(".payment-check-group[data-order-id]:checked")].map(input => input.dataset.orderId);
+  const orderTanpaTermin = orderIds.filter(id => pembayaranMilikOrder(id).length === 0);
+  return { terminIds, orderIds, orderTanpaTermin };
+}
+
+function perbaruiPilihanPembayaran() {
+  const tbody = document.getElementById("paymentBody");
+  const table = tbody?.closest("table");
+  if (!tbody || !table) return;
+
+  const semua = [...tbody.querySelectorAll(".payment-check")];
+  semua.forEach(input => input.closest("tr")?.classList.toggle("is-selected", input.checked));
+
+  const grupKosong = [];
+  tbody.querySelectorAll(".payment-check-group").forEach(grup => {
+    const anggota = semua.filter(input => input.dataset.groupKey === grup.dataset.groupKey);
+    if (!anggota.length) {
+      // Order tanpa termin: checkbox berdiri sendiri (untuk Generate Termin).
+      grup.indeterminate = false;
+      grupKosong.push(grup);
+      return;
+    }
+    const terpilih = anggota.filter(input => input.checked).length;
+    grup.checked = terpilih === anggota.length;
+    grup.indeterminate = terpilih > 0 && terpilih < anggota.length;
+  });
+
+  const kotak = [...semua, ...grupKosong];
+  const tercentang = kotak.filter(input => input.checked).length;
+  const all = table.querySelector(".payment-check-all");
+  if (all) {
+    all.disabled = kotak.length === 0;
+    all.checked = kotak.length > 0 && tercentang === kotak.length;
+    all.indeterminate = tercentang > 0 && tercentang < kotak.length;
+  }
+
+  const bar = document.getElementById("paymentBulkBar");
+  if (!bar) return;
+  const { terminIds, orderIds, orderTanpaTermin } = pilihanPembayaran();
+  bar.hidden = terminIds.length === 0 && orderIds.length === 0;
+  document.getElementById("paymentBulkCount").textContent = [
+    orderIds.length ? `${orderIds.length} order` : "",
+    `${terminIds.length} termin`
+  ].filter(Boolean).join(" · ") + " dipilih";
+
+  const tombolGenerate = document.getElementById("paymentBulkGenerate");
+  tombolGenerate.disabled = orderTanpaTermin.length === 0;
+  tombolGenerate.textContent = `Generate Termin${orderTanpaTermin.length ? ` (${orderTanpaTermin.length} order)` : ""}`;
+  tombolGenerate.title = orderTanpaTermin.length ? "" : "Centang order yang belum memiliki termin.";
+
+  const tombolHapus = document.getElementById("paymentBulkHapus");
+  tombolHapus.disabled = terminIds.length === 0;
+  tombolHapus.textContent = `Hapus Termin${terminIds.length ? ` (${terminIds.length})` : ""}`;
+
+  if (!bar.hidden) aturFieldTanggalBulk();
+}
+
+document.querySelector("#paymentBody")?.closest("table")?.addEventListener("change", event => {
+  const tbody = document.getElementById("paymentBody");
+  const target = event.target;
+  if (target.matches(".payment-check-all")) {
+    tbody.querySelectorAll(".payment-check").forEach(input => { input.checked = target.checked; });
+    tbody.querySelectorAll(".payment-check-group").forEach(input => { input.checked = target.checked; });
+  } else if (target.matches(".payment-check-group")) {
+    tbody.querySelectorAll(".payment-check").forEach(input => {
+      if (input.dataset.groupKey === target.dataset.groupKey) input.checked = target.checked;
+    });
+  } else if (!target.matches(".payment-check")) {
+    return;
+  }
+  perbaruiPilihanPembayaran();
+});
+
+document.getElementById("paymentBulkStatus")?.addEventListener("change", aturFieldTanggalBulk);
+
+document.getElementById("paymentBulkBatal")?.addEventListener("click", () => {
+  document.querySelectorAll("#paymentBody .payment-check, #paymentBody .payment-check-group").forEach(input => { input.checked = false; });
+  perbaruiPilihanPembayaran();
+});
+
+document.getElementById("paymentBulkGenerate")?.addEventListener("click", () => {
+  const { orderIds } = pilihanPembayaran();
+  // Order yang sudah punya termin ikut ditampilkan sebagai "dilewati" di preview.
+  if (orderIds.length) bukaPreviewGenerateTermin(orderIds);
+});
+
+document.getElementById("paymentBulkHapus")?.addEventListener("click", event => {
+  const { terminIds } = pilihanPembayaran();
+  if (terminIds.length) hapusTerminPembayaran(terminIds, event.currentTarget).then(() => perbaruiPilihanPembayaran());
+});
+
+document.getElementById("paymentBulkTerapkan")?.addEventListener("click", async event => {
+  const tombol = event.currentTarget;
+  const ids = pilihanPembayaran().terminIds.map(Number);
+  const status = document.getElementById("paymentBulkStatus").value;
+  const inputTanggal = document.getElementById("paymentBulkTanggal");
+  if (!ids.length) return;
+  if (status === "Sudah Dibayar" && !inputTanggal.value) {
+    inputTanggal.reportValidity();
+    inputTanggal.focus();
+    return;
+  }
+
+  const tanggal = status === "Belum Dibayar" ? null : inputTanggal.value || null;
+  const keteranganTanggal = tanggal ? ` dengan tanggal dibayar ${formatTanggal(tanggal)}` : " dan tanggal dibayar dikosongkan";
+  if (!confirm(`Ubah ${ids.length} termin menjadi "${status}"${keteranganTanggal}?`)) return;
+
+  tombol.disabled = true;
+  tombol.textContent = "Menyimpan...";
+  try {
+    const hasil = await fetchJSON(`/api/proyek-sewa/${encodeURIComponent(proyekSewaId)}/pembayaran/status`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids, status_pembayaran: status, tanggal_bayar: tanggal })
+    });
+    await loadDetail();
+    alert(hasil.message || "Status termin berhasil diperbarui.");
+  } catch (error) {
+    alert(error.message || "Gagal mengubah status termin.");
+  } finally {
+    tombol.textContent = "Terapkan";
+    perbaruiPilihanPembayaran();
+  }
+});

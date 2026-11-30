@@ -5,7 +5,7 @@ const path = require("node:path");
 let runningJobs = 0;
 
 function runExcel(mode, input) {
-  const membacaExcel = mode === "import" || mode === "import-order";
+  const membacaExcel = mode === "import" || mode === "import-order" || mode === "import-termin";
   if (runningJobs >= 2) {
     return Promise.reject(Object.assign(new Error("Excel lain sedang diproses. Tunggu sebentar lalu coba kembali."), { status: 503 }));
   }

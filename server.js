@@ -1,6 +1,7 @@
 
 const path = require("path");
 const pool = require("./db");
+const masterMenuApi = require("./master-menu-api");
 const express = require("express");
 const session = require("express-session");
 const bcrypt = require("bcrypt");
@@ -103,6 +104,8 @@ app.use((req, res, next) => {
 
 // Payload Simpan Produk & Order dapat memuat hasil impor Excel.
 app.put("/api/proyek-sewa/:id/produk", produkSewaRequireLogin, express.json({ limit: "20mb" }));
+// Tambah Proyek Sewa dari form mengirim produk & order (bisa hasil upload Excel hingga 10.000 baris).
+app.post("/api/proyek-sewa", produkSewaRequireLogin, express.json({ limit: "20mb" }));
 app.post("/api/pendapatan/bulanan/export", wajibLogin, express.json({ limit: "10mb" }), async (req, res) => {
   const { bulanan, rincian } = req.body ?? {};
   const tabelValid = (tabel, minKolom, maxKolom) => {
@@ -1070,7 +1073,11 @@ app.get('/api/menu',
       ["proyeksi-pendapatan", "proyeksi_pendapatan"].includes(String(menu.kode_menu || "").trim().toLowerCase());
     const menuPendapatan2 = menu => pathMenu(menu).toLowerCase() === halamanPendapatan2.slice(1) ||
       String(menu.kode_menu || "").trim().toLowerCase() === "pendapatan2";
-    const menus = result.rows.filter(menu => menu.status === "Aktif");
+    const menus = await masterMenuApi.saringMenuSesuaiAkses(
+      pool,
+      req.session.user,
+      result.rows.filter(menu => menu.status === "Aktif")
+    );
 
     if (!menus.some(menu => pathMenu(menu) === "beranda.html")) {
       const dashboardIndex = menus.findIndex(menu => pathMenu(menu) === "dashboard.html");
@@ -1204,6 +1211,9 @@ app.use((req, res, next) => {
 
   next();
 });
+
+// Halaman yang terdaftar di Master Menu hanya dapat dibuka role yang diberi hak akses.
+app.use(masterMenuApi.middlewareAksesHalaman(pool));
 
 // ======================================================
 // STATIC FILE
@@ -26600,7 +26610,7 @@ app.get("/api/prognosa", async (req, res) => {
   }
 );
 
-require("./proyeksi-pendapatan-api")(app, wajibLogin, ambilDataPrognosa);
+require("./proyeksi-pendapatan-api")(app, wajibLogin, ambilDataPrognosa, pool);
 
 app.get("/api/debug-tanggal-klien/:proyekId", async (req, res) => {
   try {
@@ -27493,6 +27503,7 @@ app.get(
 );
 
 require("./timeline-api")(app, pool);
+masterMenuApi(app, pool, wajibLogin);
 // ======================================================
 // DETAIL PENDAPATAN
 // Digunakan oleh halaman pendapatan.html
@@ -27544,6 +27555,8 @@ function tanggalTerminValid(tanggal) {
     !Number.isNaN(Date.parse(tanggal)) && new Date(tanggal).toISOString().slice(0, 10) === tanggal
   );
 }
+
+require("./termin-excel-api")(app, pool, validasiAksesProyek, getActivityUser, tanggalTerminValid);
 
 const sumberSyaratPendapatan = {
   reguler: { tabel: "proyek_klien_termin", relasi: "proyek_klien", relasiId: "proyek_klien_id" },
@@ -27706,6 +27719,7 @@ app.get(
   "/api/pendapatan/detail",
   async (req, res) => {
     try {
+      const sertakanKontrak = req.query.include_contracts === "1";
 
       // ================================================
       // AMBIL SEMUA TERMIN KLIEN
@@ -27716,6 +27730,7 @@ app.get(
           `
           SELECT
             t.id AS termin_id,
+            ${sertakanKontrak ? "t.id IS NULL AS kontrak_tanpa_termin," : ""}
             t.syarat_pembayaran,
             ($1::boolean OR EXISTS (
               SELECT 1 FROM public.proyek_pic pp WHERE pp.proyek_id = p.id AND pp.pic_id = $2
@@ -27764,6 +27779,7 @@ app.get(
                 pk.nilai_submit,
                 0
               ),
+              ${sertakanKontrak ? "SUM(t.nominal) OVER (PARTITION BY pk.id)," : ""}
               0
             ) AS nilai_kontrak,
 
@@ -27913,11 +27929,10 @@ app.get(
               'Tanpa Kategori'
             ) AS kategori_pendapatan
 
-          FROM public.proyek_klien_termin t
+          FROM public.proyek_klien pk
 
-          INNER JOIN public.proyek_klien pk
-            ON pk.id =
-              t.proyek_klien_id
+          ${sertakanKontrak ? "LEFT" : "INNER"} JOIN public.proyek_klien_termin t
+            ON t.proyek_klien_id = pk.id
 
           INNER JOIN public.proyek p
             ON p.id =
@@ -28007,7 +28022,7 @@ app.get(
         );
 
       const rows =
-        result.rows;
+        sertakanKontrak ? result.rows.filter(item => !item.kontrak_tanpa_termin) : result.rows;
 
       // ================================================
       // NORMALISASI STATUS PEMBAYARAN
@@ -28150,7 +28165,7 @@ app.get(
 
       return res.json({
         pendapatan:
-          rows,
+          result.rows,
 
         summary: {
           total_pendapatan:
@@ -28237,6 +28252,9 @@ app.get(
           ) req_sewa ON req_sewa.proyek_sewa_id = ps.id
         `;
       const nilaiOrder = "COALESCE(pesanan.total_harga, pesanan.quantity * produk.harga_per_item * produk.durasi_bulan, 0)";
+      const nilaiKontrak = perOrder
+        ? `COALESCE(NULLIF(${nilaiOrder}, 0), SUM(pembayaran.nominal) OVER (PARTITION BY pesanan.id), 0)`
+        : "COALESCE(ps.total_nilai, 0)";
       const result =
         await pool.query(
           `
@@ -28298,7 +28316,7 @@ app.get(
             klien.status_pengadaan,
             klien.status_teknis,
 
-            (${perOrder ? nilaiOrder : "COALESCE(ps.total_nilai, 0)"})::numeric
+            (${nilaiKontrak})::numeric
               AS nilai_kontrak,
 
             pembayaran.deskripsi
@@ -28904,7 +28922,9 @@ app.get(
             CROSS JOIN periode
 
             WHERE
-              (
+              LOWER(BTRIM(COALESCE(pdu.status_final, ''))) <> 'done'
+
+              AND (
                 pdu.last_update IS NULL
 
                 OR pdu.last_update <
@@ -31931,34 +31951,60 @@ async function tentukanPartnerProyekSewa(
 // POST PROYEK SEWA
 // =====================================================
 
-function konflikNoReqKlien(produk, orderLama = []) {
-  const kunci = nomor => String(nomor ?? "").trim().toLowerCase();
-  const pemilik = new Map();
-  for (const order of orderLama) {
-    const nomor = kunci(order.no_req_klien);
-    if (!nomor) continue;
-    if (!pemilik.has(nomor)) pemilik.set(nomor, new Set());
-    pemilik.get(nomor).add(String(order.id));
-  }
+// No Req Klien wajib unik di seluruh order dan produk pada semua proyek sewa.
+// Perbandingan mengabaikan spasi di tepi dan huruf besar/kecil.
+const kunciNoReqKlien = nomor => String(nomor ?? "").trim().toLowerCase();
 
-  const nomorDiajukan = new Map();
+function duplikatNoReqKlien(produk) {
+  const dilihat = new Set();
   for (const item of produk) {
     if (!Array.isArray(item?.orders)) continue;
     for (const order of item.orders) {
       const nomor = String(order?.no_req_klien ?? "").trim();
       if (!nomor) continue;
-      const key = kunci(nomor);
-      const id = String(order.id);
-      const pemilikNomor = pemilik.get(key);
-      if (pemilikNomor && !pemilikNomor.has(id)) return { nomor, tersimpan: true };
-      if (!nomorDiajukan.has(key)) nomorDiajukan.set(key, new Set());
-      const orderDiajukan = nomorDiajukan.get(key);
-      if (orderDiajukan.has(id) || (orderDiajukan.size && !pemilikNomor)) return { nomor, tersimpan: false };
-      orderDiajukan.add(id);
+      const key = kunciNoReqKlien(nomor);
+      if (dilihat.has(key)) return nomor;
+      dilihat.add(key);
     }
   }
-
   return null;
+}
+
+function pesanDuplikatNoReqKlien(nomor) {
+  return `No Req Klien ${nomor} dipakai lebih dari satu order. No Req Klien harus unik di semua produk dan order.`;
+}
+
+// Harus dipanggil di dalam transaksi: advisory lock menahan simpan lain
+// sampai transaksi ini selesai sehingga dua simpan bersamaan tidak lolos bersama.
+async function noReqKlienDipakaiProyekLain(client, produk, proyekSewaId = null) {
+  const daftar = [...new Set(
+    produk
+      .flatMap(item => Array.isArray(item?.orders) ? item.orders : [])
+      .map(order => kunciNoReqKlien(order?.no_req_klien))
+      .filter(Boolean)
+  )];
+  if (daftar.length === 0) return null;
+
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('proyek_sewa_order.no_req_klien'))");
+  const { rows } = await client.query(
+    `
+    SELECT BTRIM(o.no_req_klien) AS nomor, ps.nomor_pr
+    FROM public.proyek_sewa_order o
+    JOIN public.proyek_sewa_produk p ON p.id = o.proyek_sewa_produk_id
+    JOIN public.proyek_sewa ps ON ps.id = p.proyek_sewa_id
+    WHERE LOWER(BTRIM(o.no_req_klien)) = ANY($1::text[])
+      AND ($2::bigint IS NULL OR ps.id <> $2::bigint)
+    ORDER BY o.id
+    LIMIT 1
+    `,
+    [daftar, proyekSewaId]
+  );
+  return rows[0] || null;
+}
+
+function pesanNoReqProyekLain(konflik) {
+  const proyek = String(konflik.nomor_pr ?? "").trim();
+  return `No Req Klien ${konflik.nomor} sudah dipakai di proyek sewa ${proyek || "lain"}. No Req Klien harus unik di seluruh proyek sewa.`;
 }
 
 app.post(
@@ -32036,9 +32082,9 @@ app.post(
       }
 
 
-      const konflikReq = konflikNoReqKlien(produk);
-      if (konflikReq) {
-        return res.status(409).json({ error: `No Req Klien ${konflikReq.nomor} sudah ada dalam proyek sewa ini.` });
+      const nomorDuplikat = duplikatNoReqKlien(produk);
+      if (nomorDuplikat) {
+        return res.status(409).json({ error: pesanDuplikatNoReqKlien(nomorDuplikat) });
       }
 
       // =================================================
@@ -32048,6 +32094,12 @@ app.post(
       await client.query(
         "BEGIN"
       );
+
+      const noReqProyekLain = await noReqKlienDipakaiProyekLain(client, produk);
+      if (noReqProyekLain) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: pesanNoReqProyekLain(noReqProyekLain) });
+      }
 
     const proyekPartnerIdSimpan =
       await tentukanPartnerProyekSewa(
@@ -33368,6 +33420,19 @@ app.get(
                   'item_produk',
                   mps.item_produk,
 
+                  -- Sub jenis: isi produk sewa (nama atau ID jenis_proyek),
+                  -- lalu master produk, lalu sub jenis proyek eksisting.
+                  'sub_jenis_proyek',
+                  COALESCE(
+                    CASE
+                      WHEN BTRIM(psp.sub_jenis_proyek::text) ~ '^[0-9]+$'
+                        THEN NULLIF(BTRIM(sub_produk.name), '')
+                      ELSE NULLIF(BTRIM(psp.sub_jenis_proyek::text), '')
+                    END,
+                    NULLIF(BTRIM(sub_master.name), ''),
+                    NULLIF(BTRIM(p.sub_jenis_proyek::text), '')
+                  ),
+
                   'orders',
                   (
                     SELECT COALESCE(
@@ -33404,6 +33469,12 @@ app.get(
 
               LEFT JOIN public.master_produk_sewa mps
                 ON mps.id = psp.produk_id
+
+              LEFT JOIN public.jenis_proyek sub_produk
+                ON sub_produk.id::text = BTRIM(psp.sub_jenis_proyek::text)
+
+              LEFT JOIN public.jenis_proyek sub_master
+                ON sub_master.id = mps.sub_jenis_proyek_id
 
               WHERE
                 psp.proyek_sewa_id =
@@ -34411,7 +34482,7 @@ app.put(
 
 const bacaFileOrderExcel = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 0 }
+  limits: { fileSize: 20 * 1024 * 1024, files: 1, fields: 0 }
 }).single("file");
 
 app.get("/api/proyek-sewa/order/excel-template", produkSewaRequireLogin, async (req, res) => {
@@ -34431,7 +34502,7 @@ app.get("/api/proyek-sewa/order/excel-template", produkSewaRequireLogin, async (
 app.post("/api/proyek-sewa/order/excel-preview", produkSewaRequireLogin, (req, res, next) => {
   bacaFileOrderExcel(req, res, error => {
     if (error || !req.file || !/\.xlsx$/i.test(req.file.originalname)) {
-      return res.status(400).json({ error: "Pilih satu file Excel .xlsx dengan ukuran maksimal 10 MB." });
+      return res.status(400).json({ error: "Pilih satu file Excel .xlsx dengan ukuran maksimal 20 MB." });
     }
     return next();
   });
@@ -34584,10 +34655,14 @@ app.put(
         )
       ).rows;
 
-      const konflikReq = konflikNoReqKlien(daftar, orderLama);
-      if (konflikReq) {
-        const pesan = `No Req Klien ${konflikReq.nomor} sudah ada dalam proyek sewa ini.`;
-        gagal(konflikReq.tersimpan ? `${pesan} Muat ulang untuk memperbarui order yang tersimpan.` : pesan, 409);
+      const nomorDuplikat = duplikatNoReqKlien(daftar);
+      if (nomorDuplikat) {
+        gagal(pesanDuplikatNoReqKlien(nomorDuplikat), 409);
+      }
+
+      const noReqProyekLain = await noReqKlienDipakaiProyekLain(client, daftar, proyekSewaId);
+      if (noReqProyekLain) {
+        gagal(pesanNoReqProyekLain(noReqProyekLain), 409);
       }
 
       const orderDenganPembayaran = new Set(
@@ -34812,6 +34887,13 @@ app.put(
             );
           }
 
+          const noReqKlien =
+            String(order.no_req_klien ?? "").trim();
+
+          if (!noReqKlien) {
+            gagal("No Req Klien wajib diisi pada setiap order.");
+          }
+
           const cabangResult =
             await client.query(
               `
@@ -34885,9 +34967,7 @@ app.put(
             quantity,
             hargaPerItem,
             durasi,
-            String(
-              order.no_req_klien || ""
-            ).trim() || null,
+            noReqKlien,
             validasiTanggal(
               order.tanggal_req_klien
             ),
@@ -35934,6 +36014,136 @@ app.put(
     }
   }
 );
+// =====================================================
+// UBAH STATUS PEMBAYARAN SECARA BULK
+// PUT /api/proyek-sewa/:id/pembayaran/status
+// Body: { ids: [id], status_pembayaran, tanggal_bayar }
+// Hanya status & tanggal bayar yang diubah; nominal,
+// bulan dibayar, dan tanggal tagihan tidak disentuh.
+// =====================================================
+app.put("/api/proyek-sewa/:id/pembayaran/status", async (req, res) => {
+  if (!req.session?.user) {
+    return res.status(401).json({ error: "Belum login." });
+  }
+
+  const statusValid = ["Belum Dibayar", "Proses", "Sudah Dibayar"];
+  const proyekSewaId = Number(req.params.id);
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(Number) : null;
+  const status = String(req.body?.status_pembayaran || "").trim();
+  const tanggalText = req.body?.tanggal_bayar == null ? "" : String(req.body.tanggal_bayar).trim();
+
+  if (!Number.isSafeInteger(proyekSewaId) || proyekSewaId <= 0) {
+    return res.status(400).json({ error: "ID proyek sewa tidak valid." });
+  }
+  if (!ids || ids.length === 0 || ids.length > 5000 ||
+      ids.some(id => !Number.isSafeInteger(id) || id <= 0) || new Set(ids).size !== ids.length) {
+    return res.status(400).json({ error: "Pilih minimal satu termin yang valid." });
+  }
+  if (!statusValid.includes(status)) {
+    return res.status(400).json({ error: "Status pembayaran tidak valid." });
+  }
+
+  let tanggalBayar = null;
+  if (status !== "Belum Dibayar" && tanggalText) {
+    const date = new Date(`${tanggalText}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggalText) || !Number.isFinite(date.getTime()) ||
+        date.toISOString().slice(0, 10) !== tanggalText) {
+      return res.status(400).json({ error: "Tanggal dibayar tidak valid." });
+    }
+    tanggalBayar = tanggalText;
+  }
+  if (status === "Sudah Dibayar" && !tanggalBayar) {
+    return res.status(400).json({ error: "Tanggal dibayar wajib diisi untuk status Sudah Dibayar." });
+  }
+
+  let client;
+  let transaksiDimulai = false;
+  try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+    transaksiDimulai = true;
+
+    const proyekResult = await client.query(
+      `SELECT ps.*, p.nama_proyek
+       FROM public.proyek_sewa ps
+       LEFT JOIN public.proyek p ON p.id = ps.proyek_id
+       WHERE ps.id = $1
+       FOR UPDATE OF ps`,
+      [proyekSewaId]
+    );
+    if (!proyekResult.rowCount) {
+      await client.query("ROLLBACK");
+      transaksiDimulai = false;
+      return res.status(404).json({ error: "Proyek sewa tidak ditemukan." });
+    }
+    const proyekSewa = proyekResult.rows[0];
+
+    const lama = (await client.query(
+      `SELECT id, deskripsi, proyek_sewa_order_id, status_pembayaran, tanggal_bayar
+       FROM public.proyek_sewa_pembayaran
+       WHERE proyek_sewa_id = $1 AND id = ANY($2::bigint[])
+       ORDER BY id`,
+      [proyekSewaId, ids]
+    )).rows;
+    if (lama.length !== ids.length) {
+      await client.query("ROLLBACK");
+      transaksiDimulai = false;
+      return res.status(400).json({ error: "Sebagian termin bukan milik proyek sewa ini atau sudah dihapus. Muat ulang halaman." });
+    }
+
+    await client.query(
+      `UPDATE public.proyek_sewa_pembayaran
+       SET status_pembayaran = $3,
+           tanggal_bayar = $4::date,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE proyek_sewa_id = $1 AND id = ANY($2::bigint[])`,
+      [proyekSewaId, ids, status, tanggalBayar]
+    );
+
+    if (proyekSewa.proyek_id && typeof simpanActivityLog === "function" && typeof getActivityUser === "function") {
+      const tanggal = value => value instanceof Date ? value.toLocaleDateString("id-ID") : value || "-";
+      await simpanActivityLog(client, {
+        ...getActivityUser(req),
+        aktivitas: "UPDATE",
+        modul: "PROYEK",
+        entity_id: proyekSewa.proyek_id,
+        entity_nama: proyekSewa.nama_proyek || `Proyek ${proyekSewa.proyek_id}`,
+        field_name: "PEMBAYARAN SEWA",
+        nilai_lama: lama.map(item =>
+          `Termin = ${item.deskripsi || "-"}, Order = ${item.proyek_sewa_order_id || "-"}, Status = ${item.status_pembayaran || "-"}, Tanggal Bayar = ${tanggal(item.tanggal_bayar)}`
+        ).join(" | "),
+        nilai_baru: lama.map(item =>
+          `Termin = ${item.deskripsi || "-"}, Order = ${item.proyek_sewa_order_id || "-"}, Status = ${status}, Tanggal Bayar = ${tanggalBayar || "-"}`
+        ).join(" | "),
+        deskripsi: `mengubah status ${lama.length} termin pembayaran sewa secara bulk`
+      });
+    }
+
+    await client.query(
+      "UPDATE public.proyek_sewa SET updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+      [proyekSewaId]
+    );
+    await client.query("COMMIT");
+    transaksiDimulai = false;
+
+    return res.json({
+      success: true,
+      jumlah: lama.length,
+      message: `${lama.length} termin berhasil diperbarui.`
+    });
+  } catch (error) {
+    if (client && transaksiDimulai) {
+      try { await client.query("ROLLBACK"); } catch (rollbackError) {
+        console.error("ERROR ROLLBACK STATUS PEMBAYARAN SEWA:", rollbackError);
+      }
+    }
+    console.error("ERROR BULK STATUS PEMBAYARAN SEWA:", error);
+    return res.status(500).json({ error: "Gagal mengubah status pembayaran." });
+  } finally {
+    client?.release();
+  }
+});
+
 // =====================================================
 // UPDATE PRODUK & ORDER PROYEK SEWA
 // PUT /api/proyek-sewa/:id/produk

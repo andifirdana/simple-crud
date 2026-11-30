@@ -25,10 +25,25 @@ ORDER_HEADERS = [
     ("Quantity", "quantity"), ("Lokasi", "lokasi"),
     ("Tanggal DO", "tanggal_do"), ("No DO", "no_do"),
 ]
+TERMIN_HEADERS = [
+    ("ID Termin", "id"), ("Nama Termin", "nama_termin"),
+    ("Persentase", "persentase"), ("Nominal", "nominal"),
+    ("Status", "status_pembayaran"), ("Tanggal Tagihan", "tanggal_jatuh_tempo"),
+    ("Tanggal Bayar", "tanggal_bayar"), ("Syarat Pembayaran", "syarat_pembayaran"),
+    ("Versi Data", "versi"),
+]
+TERMIN_EDITABLE = {"id", "status_pembayaran", "tanggal_jatuh_tempo", "tanggal_bayar", "syarat_pembayaran", "versi"}
+TERMIN_DATES = {"tanggal_jatuh_tempo", "tanggal_bayar"}
 MAX_FILE = 10 * 1024 * 1024
 MAX_XML = 32 * 1024 * 1024
 MAX_EXPANDED = 50 * 1024 * 1024
 MAX_ROWS = 2000
+# Upload Order Sewa memiliki batas tersendiri yang lebih besar.
+MAX_ORDER_FILE = 20 * 1024 * 1024
+MAX_ORDER_XML = 100 * 1024 * 1024
+MAX_ORDER_EXPANDED = 120 * 1024 * 1024
+MAX_ORDER_ROWS = 10000
+MAX_ORDER_TEXT = 32 * 1024 * 1024
 
 
 def column_name(index):
@@ -109,11 +124,29 @@ def write_order_template():
         ["Quantity", "Gunakan bilangan bulat positif."],
         ["Lokasi", "Gunakan nama yang tersedia pada daftar Lokasi di form Order."],
         ["Nomor", "Kolom No Req Klien dan No DO berformat Teks agar nol di depan tetap tersimpan."],
-        ["Unggah", f"Isi sheet Order mulai baris 2. Maksimal {MAX_ROWS} baris dan 10 MB per file."],
+        ["Unggah", f"Isi sheet Order mulai baris 2. Maksimal {MAX_ORDER_ROWS:,} baris dan {MAX_ORDER_FILE // (1024 * 1024)} MB per file.".replace(",", ".")],
     ]
     return write_sheets([
         ("Order", worksheet(headers, widths=(24,) * len(ORDER_HEADERS), text_columns=(1, 6))),
         ("Petunjuk", worksheet(instructions, widths=(20, 90))),
+    ])
+
+
+def write_termin_workbook(payload):
+    rows = [[label for label, _ in TERMIN_HEADERS]]
+    rows.extend([row.get(key, "") for _, key in TERMIN_HEADERS] for row in payload["rows"])
+    instructions = [
+        ["Petunjuk", "Keterangan"],
+        ["Kolom yang dapat diubah", "Status, Tanggal Tagihan, Tanggal Bayar, dan Syarat Pembayaran."],
+        ["Pencocokan", "Jangan ubah ID Termin, Versi Data, atau header. Hapus baris yang tidak ingin diunggah jika diperlukan."],
+        ["Status", "Gunakan Belum Dibayar, Proses, atau Dibayar. Status kosong mempertahankan nilai saat ini."],
+        ["Tanggal", "Gunakan tanggal Excel, YYYY-MM-DD, atau DD/MM/YYYY. Kosongkan jika tanggal ingin dihapus."],
+        ["Syarat Pembayaran", "Kosongkan jika syarat pembayaran ingin dihapus."],
+        ["Unggah", f"Unggah di bagian yang sama. Maksimal {MAX_ROWS} baris dan 10 MB per file."],
+    ]
+    return write_sheets([
+        ("Termin Pembayaran", worksheet(rows, widths=(17, 36, 16, 22, 20, 20, 18, 52, 20), text_columns=(1, 9))),
+        ("Petunjuk", worksheet(instructions, widths=(27, 108))),
     ])
 
 
@@ -192,14 +225,15 @@ def write_monthly_revenue(payload):
     ])
 
 
-def read_sheet_rows(raw, preferred_sheet):
-    if not raw or len(raw) > MAX_FILE:
-        raise ValueError("File Excel kosong atau melebihi 10 MB.")
+def read_sheet_rows(raw, preferred_sheet, *, max_cell_length=2000,
+                    max_file=MAX_FILE, max_xml=MAX_XML, max_expanded=MAX_EXPANDED):
+    if not raw or len(raw) > max_file:
+        raise ValueError(f"File Excel kosong atau melebihi {max_file // (1024 * 1024)} MB.")
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         entries = archive.infolist()
         if (len(entries) > 200 or len({e.filename for e in entries}) != len(entries)
-                or sum(e.file_size for e in entries) > MAX_EXPANDED
-                or any(e.file_size > MAX_XML or e.flag_bits & 1 for e in entries)):
+                or sum(e.file_size for e in entries) > max_expanded
+                or any(e.file_size > max_xml or e.flag_bits & 1 for e in entries)):
             raise ValueError("Ukuran isi atau struktur file Excel tidak didukung.")
         if any(e.filename.lower().endswith('vbaproject.bin') for e in entries):
             raise ValueError("File dengan macro tidak didukung.")
@@ -259,9 +293,9 @@ def read_sheet_rows(raw, preferred_sheet):
                     error = "terdapat sel error."
                 if cell.find(f'{NS}f') is not None:
                     error = "ganti rumus dengan nilai sebelum upload."
-                elif len(value) > 2000:
-                    error = "isi sel maksimal 2000 karakter."
-                    value = value[:2000]
+                elif len(value) > max_cell_length:
+                    error = f"isi sel maksimal {max_cell_length} karakter."
+                    value = value[:max_cell_length]
                 values[col] = (value.strip(), kind, error)
             yield int(row_number or row_index), values, date1904
 
@@ -336,7 +370,9 @@ def read_order_workbook(raw):
     headers = {}
     records = []
     total_text_bytes = 0
-    for row_number, values, date1904 in read_sheet_rows(raw, 'Order'):
+    for row_number, values, date1904 in read_sheet_rows(
+            raw, 'Order', max_file=MAX_ORDER_FILE,
+            max_xml=MAX_ORDER_XML, max_expanded=MAX_ORDER_EXPANDED):
         if not any(value or error for value, _, error in values.values()):
             continue
         if not headers:
@@ -370,13 +406,52 @@ def read_order_workbook(raw):
         if not record['errors'] and not any(record[key] for key in labels):
             continue
         total_text_bytes += sum(len(record[key].encode('utf-8')) for key in labels)
-        if total_text_bytes > 8 * 1024 * 1024:
+        if total_text_bytes > MAX_ORDER_TEXT:
             raise ValueError("Isi teks terlalu besar. Pisahkan data menjadi beberapa file.")
         records.append(record)
-        if len(records) > MAX_ROWS:
-            raise ValueError("Maksimal 2000 baris per upload.")
+        if len(records) > MAX_ORDER_ROWS:
+            raise ValueError(f"Maksimal {MAX_ORDER_ROWS:,} baris per upload.".replace(",", "."))
     if not records:
         raise ValueError("Sheet Order belum berisi data untuk diupload.")
+    return records
+
+
+def read_termin_workbook(raw):
+    fields = {label.casefold(): key for label, key in TERMIN_HEADERS if key in TERMIN_EDITABLE}
+    headers = {}
+    records = []
+    for row_number, values, date1904 in read_sheet_rows(raw, 'Termin Pembayaran', max_cell_length=32767):
+        if not any(value or error for value, _, error in values.values()):
+            continue
+        if not headers:
+            for col, (value, _, error) in values.items():
+                key = fields.get(value.casefold())
+                if error or (key and key in headers.values()):
+                    raise ValueError(f"Baris {row_number}, kolom {column_name(col)}: header tidak valid atau berulang.")
+                if key:
+                    headers[col] = key
+            if set(headers.values()) != TERMIN_EDITABLE:
+                raise ValueError("Header Termin Pembayaran belum lengkap. Gunakan file Unduh Data Excel dari halaman proyek.")
+            continue
+
+        record = {"baris": row_number}
+        for col, key in headers.items():
+            value, kind, error = values.get(col, ("", "s", None))
+            if error:
+                raise ValueError(f"Baris {row_number}, kolom {column_name(col)}: {error}")
+            if value and key in TERMIN_DATES:
+                try:
+                    value = (dt.date.fromisoformat(value).isoformat()
+                             if re.fullmatch(r'\d{4}-\d{2}-\d{2}', value)
+                             else order_date(value, kind, date1904))
+                except (ValueError, OverflowError):
+                    raise ValueError(f"Baris {row_number}, kolom {column_name(col)}: tanggal tidak valid.")
+            record[key] = value
+        records.append(record)
+        if len(records) > MAX_ROWS:
+            raise ValueError(f"Maksimal {MAX_ROWS} baris per upload.")
+    if not records:
+        raise ValueError("Sheet Termin Pembayaran belum berisi data untuk diupload.")
     return records
 
 
@@ -387,6 +462,9 @@ def main():
             sys.stdout.buffer.write(write_workbook(payload))
         elif sys.argv[1:] == ['template-order']:
             sys.stdout.buffer.write(write_order_template())
+        elif sys.argv[1:] == ['export-termin']:
+            payload = json.loads(sys.stdin.buffer.read(40 * 1024 * 1024))
+            sys.stdout.buffer.write(write_termin_workbook(payload))
         elif sys.argv[1:] == ['export-proyeksi-pendapatan']:
             payload = json.loads(sys.stdin.buffer.read(40 * 1024 * 1024))
             sys.stdout.buffer.write(write_projection(payload))
@@ -397,7 +475,10 @@ def main():
             records = read_workbook(sys.stdin.buffer.read(MAX_FILE + 1))
             sys.stdout.write(json.dumps(records, ensure_ascii=False))
         elif sys.argv[1:] == ['import-order']:
-            records = read_order_workbook(sys.stdin.buffer.read(MAX_FILE + 1))
+            records = read_order_workbook(sys.stdin.buffer.read(MAX_ORDER_FILE + 1))
+            sys.stdout.write(json.dumps(records, ensure_ascii=False))
+        elif sys.argv[1:] == ['import-termin']:
+            records = read_termin_workbook(sys.stdin.buffer.read(MAX_FILE + 1))
             sys.stdout.write(json.dumps(records, ensure_ascii=False))
         else:
             raise ValueError("Operasi Excel tidak valid.")

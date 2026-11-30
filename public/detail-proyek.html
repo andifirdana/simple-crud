@@ -1320,6 +1320,28 @@ and (
   line-height: 1.5;
 }
 
+.termin-excel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.termin-excel-status {
+  flex-basis: 100%;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.termin-excel-status:empty {
+  display: none;
+}
+
+.termin-excel-status.is-error {
+  color: #b91c1c;
+}
+
 
 .termin-summary {
   display: grid;
@@ -3642,6 +3664,7 @@ body.modal-open {
 
 
   <!-- TABEL TERMIN -->
+  <div id="terminExcelKlien"></div>
   <div class="table-wrapper">
 
     <table class="termin-table">

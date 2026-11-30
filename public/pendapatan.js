@@ -78,15 +78,8 @@ const totalProses =
     "totalProses"
   );
 
-const jumlahTerminDibayar =
-  document.getElementById(
-    "jumlahTerminDibayar"
-  );
-
-const jumlahTerminBelumDibayar =
-  document.getElementById(
-    "jumlahTerminBelumDibayar"
-  );
+const totalSudahDibayar = document.getElementById("totalSudahDibayar");
+const totalBelumTercatat = document.getElementById("totalBelumTercatat");
 
 const pendapatanPagination =
   document.getElementById(
@@ -278,6 +271,7 @@ function getBulan(value) {
 
 function getTanggalPendapatan(item) {
   if (isOrderSewaTanpaTermin(item)) return item.tanggal_order_pendapatan ?? null;
+  if (item.kontrak_tanpa_termin) return item.tanggal_mulai_kontrak ?? null;
 
   const tanggalTagihan =
     item?.tanggal_tagihan ||
@@ -376,7 +370,8 @@ function statusSudahDibayar(item) {
 }
 
 function getStatusPembayaranPendapatan(
-  item
+  item,
+  untukRingkasan = false
 ) {
 
   const status =
@@ -384,20 +379,23 @@ function getStatusPembayaranPendapatan(
       item
     );
 
+  // Di kartu ringkasan, tanggal bayar mengungguli tanggal tagihan dan status belum bayar.
   if (
     [
       "dibayar",
       "sudah dibayar",
       "lunas",
       "paid"
-    ].includes(status)
+    ].includes(status) ||
+    (untukRingkasan && item?.tanggal_bayar)
   ) {
     return "Sudah Dibayar";
   }
 
   if (
     status.includes("proses") ||
-    status === "processing"
+    status === "processing" ||
+    (untukRingkasan && (item?.tanggal_tagihan || item?.tanggal_jatuh_tempo))
   ) {
     return "Proses";
   }
@@ -412,9 +410,8 @@ function getStatusPembayaranPendapatan(
     return "Belum Dibayar";
   }
 
-  return item?.tanggal_bayar
-    ? "Sudah Dibayar"
-    : "Belum Dibayar";
+  if (item?.tanggal_bayar) return "Sudah Dibayar";
+  return untukRingkasan ? "" : "Belum Dibayar";
 
 }
 function pendapatanDiakui(item) {
@@ -727,8 +724,9 @@ async function loadPendapatan({ pertahankanFilter = false } = {}) {
       );
     }
 
-    const apiQuery =
-      apiParams.toString();
+    const proyekParams = new URLSearchParams(apiParams);
+    if (tampilPendapatanBulanan) proyekParams.set("include_contracts", "1");
+    const apiQuery = proyekParams.toString();
 
     const urlPendapatanProyek =
       apiQuery
@@ -1462,8 +1460,8 @@ function applyPendapatanFilter(
    * untuk listing tabel.
    */
 
-  filteredPendapatan =
-  dataSummary.filter(
+  const dataTabel = dataSummary.filter(item => !item.kontrak_tanpa_termin);
+  filteredPendapatan = dataTabel.filter(
     item => {
       if (
         !statusPembayaranDipilih ||
@@ -1535,7 +1533,7 @@ function applyPendapatanFilter(
 
   if (tampilPendapatanBulanan) {
     const tampil = new Set(filteredPendapatan.map(item => getTahun(getTanggalPendapatan(item))));
-    const tersembunyi = [...new Set(dataSummary.map(item => getTahun(getTanggalPendapatan(item))))]
+    const tersembunyi = [...new Set(dataTabel.map(item => getTahun(getTanggalPendapatan(item))))]
       .filter(tahun => tahun != null && !tampil.has(tahun)).sort((a, b) => a - b);
     const info = document.getElementById("pendapatanStatusInfo");
     info.hidden = tersembunyi.length === 0;
@@ -1548,9 +1546,7 @@ function applyPendapatanFilter(
     currentPagePendapatan = 1;
   }
 
-  updatePendapatanSummary(
-    dataSummary.filter(item => !isOrderSewaTanpaTermin(item))
-  );
+  updatePendapatanSummary(dataSummary);
 
   renderPendapatanPage();
   updateUrlPendapatan();
@@ -1562,95 +1558,37 @@ function applyPendapatanFilter(
 // ======================================================
 
 function updatePendapatanSummary(data) {
-  const terminDibayar =
-    data.filter(
-      item =>
-        getStatusPembayaranPendapatan(
-          item
-        ) ===
-          "Sudah Dibayar"
-    );
+  const kontrakDihitung = new Set();
+  let nilaiKontrak = 0;
+  let sudahDibayar = 0;
+  let proses = 0;
+  let belumDitagih = 0;
 
-  const terminBelumDibayar =
-    data.filter(
-      item =>
-        getStatusPembayaranPendapatan(
-          item
-        ) ===
-          "Belum Dibayar"
-    );
+  for (const item of data) {
+    const kontrak = getKunciKontrakPendapatan(item);
+    if (!kontrakDihitung.has(kontrak)) {
+      kontrakDihitung.add(kontrak);
+      nilaiKontrak += Number(getNilaiKontrakPendapatan(item)) || 0;
+    }
 
-  const terminProses =
-    data.filter(
-      item =>
-        getStatusPembayaranPendapatan(
-          item
-        ) ===
-          "Proses"
-    );
+    if (item.kontrak_tanpa_termin || isOrderSewaTanpaTermin(item)) continue;
 
-  /*
-   * Total Pendapatan hanya menghitung
-   * termin yang sudah dibayar.
-   */
-
- const total =
-  data
-    .filter(
-      item =>
-        pendapatanDiakui(item)
-    )
-    .reduce(
-      (sum, item) =>
-        sum +
-        getNilaiPendapatan(item),
-
-      0
-    );
-
-  const totalBelum =
-    terminBelumDibayar.reduce(
-      (sum, item) =>
-        sum +
-        getNilaiPendapatan(item),
-      0
-    );
-
-  const totalSedangProses =
-    terminProses.reduce(
-      (sum, item) =>
-        sum +
-        getNilaiPendapatan(item),
-      0
-    );
-
-  if (totalPendapatan) {
-    totalPendapatan.textContent =
-      formatRupiah(total);
+    const nilai = getNilaiPendapatan(item);
+    switch (getStatusPembayaranPendapatan(item, true)) {
+      case "Sudah Dibayar": sudahDibayar += nilai; break;
+      case "Proses": proses += nilai; break;
+      case "Belum Dibayar": belumDitagih += nilai; break;
+    }
   }
 
-  if (totalBelumDibayar) {
-    totalBelumDibayar.textContent =
-      formatRupiah(totalBelum);
-  }
+  const pendapatan = sudahDibayar + proses;
+  const belumTercatat = nilaiKontrak - (pendapatan + belumDitagih);
 
-  if (totalProses) {
-    totalProses.textContent =
-      formatRupiah(
-        totalSedangProses
-      );
-  }
-
-  if (jumlahTerminDibayar) {
-    jumlahTerminDibayar.textContent =
-      terminDibayar.length;
-  }
-
-  if (jumlahTerminBelumDibayar) {
-    jumlahTerminBelumDibayar
-      .textContent =
-        terminBelumDibayar.length;
-  }
+  if (totalPendapatan) totalPendapatan.textContent = formatRupiah(pendapatan);
+  if (totalSudahDibayar) totalSudahDibayar.textContent = formatRupiah(sudahDibayar);
+  if (totalProses) totalProses.textContent = formatRupiah(proses);
+  if (totalBelumDibayar) totalBelumDibayar.textContent = formatRupiah(belumDitagih);
+  if (totalBelumTercatat) totalBelumTercatat.textContent = formatRupiah(belumTercatat);
 }
 
 // ======================================================
@@ -1796,8 +1734,17 @@ function getNoReqSewa(item) {
 
 function getKeteranganOrderSewa(item) {
   const namaProyek = item.nama_proyek || "—";
-  const proyek = item.nomor_pr ? `${namaProyek} (${item.nomor_pr})` : namaProyek;
-  return [proyek, item.item_produk || "—", item.nama_cabang || "—", item.quantity ?? "—"].join(" - ");
+  const isi = nilai => String(nilai ?? "").trim() ? String(nilai) : "—";
+  return {
+    proyek: item.nomor_pr ? `${namaProyek} (${item.nomor_pr})` : namaProyek,
+    order: `${isi(item.item_produk)} · ${isi(item.nama_cabang)} · Qty ${isi(item.quantity)}`
+  };
+}
+
+function getKunciKontrakPendapatan(item) {
+  if (isPendapatanSewa(item)) return `sewa:${item.proyek_sewa_order_id ?? item.proyek_sewa_id}`;
+  const klien = item.proyek_klien_id ?? item.klien_id ?? item.nama_klien ?? item.perusahaan_klien;
+  return JSON.stringify([item.proyek_id ?? item.nomor_pr ?? item.nama_proyek, klien]);
 }
 
 function kelompokkanPendapatanBulanan(data) {
@@ -1808,10 +1755,7 @@ function kelompokkanPendapatanBulanan(data) {
     const tahun = nomorBulan >= 1 && nomorBulan <= 12 ? getTahun(tanggal) : null;
     const sewa = isPendapatanSewa(item);
     if (sewa && item.proyek_sewa_order_id == null) continue;
-    const klien = item.proyek_klien_id ?? item.klien_id ?? item.nama_klien ?? item.perusahaan_klien;
-    const key = sewa
-      ? `sewa:${item.proyek_sewa_order_id}`
-      : JSON.stringify([item.proyek_id ?? item.nomor_pr ?? item.nama_proyek, klien]);
+    const key = getKunciKontrakPendapatan(item);
     if (!grup.has(key)) {
       grup.set(key, { item, perTahun: new Map(), tanpaTanggal: null, sudahDibayar: 0, outstanding: 0 });
     }
@@ -1847,17 +1791,39 @@ function pilihTahunPendapatanBulanan(rows) {
   return awal && akhir >= awal ? Array.from({ length: akhir - awal + 1 }, (_, index) => awal + index) : [];
 }
 
+// Kolom bulan yang ditampilkan mengikuti filter rentang (sebagian tahun / lintas tahun).
+function kolomPeriodePendapatan(tahunTampil) {
+  const { tahun_awal, bulan_awal, tahun_akhir, bulan_akhir } = filterRentangPendapatan;
+  const awal = Number(tahun_awal.value) ? Number(tahun_awal.value) * 100 + (Number(bulan_awal.value) || 1) : -Infinity;
+  const akhir = Number(tahun_akhir.value) ? Number(tahun_akhir.value) * 100 + (Number(bulan_akhir.value) || 12) : Infinity;
+  return tahunTampil
+    .map(tahun => ({
+      tahun,
+      bulan: namaBulanPendapatan.map((_, index) => index).filter(index => {
+        const periode = tahun * 100 + index + 1;
+        return periode >= awal && periode <= akhir;
+      })
+    }))
+    .filter(kolom => kolom.bulan.length);
+}
+
+function labelPeriodePendapatan(kolom) {
+  if (!kolom.length) return "";
+  const pertama = kolom[0];
+  const terakhir = kolom.at(-1);
+  const bulanAwal = namaBulanPendapatan[pertama.bulan[0]];
+  const bulanAkhir = namaBulanPendapatan[terakhir.bulan.at(-1)];
+  if (pertama.tahun !== terakhir.tahun) return `${bulanAwal} ${pertama.tahun} – ${bulanAkhir} ${terakhir.tahun}`;
+  return bulanAwal === bulanAkhir ? `${bulanAwal} ${pertama.tahun}` : `${bulanAwal} – ${bulanAkhir} ${pertama.tahun}`;
+}
+
 function getKeteranganProyekPendapatan(item) {
   if (!isPendapatanSewa(item)) return getKategoriPendapatan(item);
   return item.nomor_pr && item.nama_proyek && item.nomor_pr !== item.nama_proyek ? `PR ${item.nomor_pr}` : "";
 }
 
-function getNilaiKontrakBulanan({ item, perTahun }) {
-  const nilai = item.nilai_kontrak ?? item.total_nilai ?? item.nilai_proyek;
-  const nilaiNol = String(nilai ?? "").trim() !== "" && Number(nilai) === 0;
-  return nilaiNol && perTahun.size
-    ? [...perTahun.values()].reduce((total, rekap) => total + rekap.total, 0)
-    : nilai;
+function getNilaiKontrakPendapatan(item) {
+  return item.nilai_kontrak ?? item.total_nilai ?? item.nilai_proyek;
 }
 
 function susunExcelPendapatan(data) {
@@ -1883,7 +1849,7 @@ function susunExcelPendapatan(data) {
     const { item, perTahun, tanpaTanggal, sudahDibayar, outstanding } = row;
     const identitas = [item.nama_proyek || item.nomor_pr || "—", getKeteranganProyekPendapatan(item), item.jenis_proyek ?? ""];
     const nilai = [index + 1, identitas[0], isPendapatanSewa(item) ? getNoReqSewa(item) : identitas[1], identitas[2],
-      angkaExcel(getNilaiKontrakBulanan(row)), sudahDibayar, outstanding, sudahDibayar + outstanding];
+      angkaExcel(getNilaiKontrakPendapatan(item)), sudahDibayar, outstanding, sudahDibayar + outstanding];
     const tambahRincian = (sel, periode) => {
       for (const termin of sel?.termin ?? []) {
         rincian.push([...identitas, termin.no_req_klien ?? "", periode, getDeskripsiPendapatan(termin) || "",
@@ -1918,7 +1884,6 @@ function bisaTambahTerminPendapatan(item) {
 function renderPendapatanBulanan(data, startIndex, tahunTampil, adaTanpaTanggal) {
   const cellNominal = (nilai, kelas = "") =>
     `<td class="amount${kelas ? ` ${kelas}` : ""}">${nilai == null ? "—" : formatRupiah(nilai)}</td>`;
-  const rowSpan = tahunTampil.length ? 'rowspan="2"' : "";
   const cellBulanan = (sel, index, bulan, nama, tahun) => {
     if (!sel) return cellNominal(null);
 
@@ -1943,24 +1908,32 @@ function renderPendapatanBulanan(data, startIndex, tahunTampil, adaTanpaTanggal)
         aria-label="${escapeHtml(`Rincian ${label}`)}"><strong>${nominal}</strong>${labelTermin ? `<small title="${escapeHtml(namaTermin)}">${labelTermin}</small>` : ""}</button></td>`;
   };
 
+  const kolomPeriode = kolomPeriodePendapatan(tahunTampil);
+  const rowSpanPeriode = kolomPeriode.length ? 'rowspan="2"' : "";
+  const labelPeriode = labelPeriodePendapatan(kolomPeriode);
+
   return `
-    <div class="pendapatan-table-wrap" role="region" aria-label="Tabel pendapatan bulanan" tabindex="0">
+    <div class="p2-table-head">
+      <h2 class="p2-table-title">Rincian Pendapatan per Bulan</h2>
+      ${labelPeriode ? `<p class="p2-period" id="pendapatanPeriode">Periode: <strong>${escapeHtml(labelPeriode)}</strong>${adaTanpaTanggal ? " · termasuk termin tanpa tanggal" : ""}</p>` : ""}
+    </div>
+    <div class="pendapatan-table-wrap" role="region" aria-label="Tabel pendapatan bulanan${labelPeriode ? ` ${escapeHtml(labelPeriode)}` : ""}" tabindex="0">
       <table class="pendapatan-table pendapatan-table-bulanan">
         <colgroup span="8"></colgroup>
-        ${tahunTampil.map(() => '<colgroup span="13"></colgroup>').join("")}
+        ${kolomPeriode.map(kolom => `<colgroup span="${kolom.bulan.length + 1}"></colgroup>`).join("")}
         ${adaTanpaTanggal ? '<colgroup span="1"></colgroup>' : ""}
         <thead><tr>
-          <th scope="col" ${rowSpan}>No</th><th scope="col" ${rowSpan}>Proyek</th>
-          <th scope="col" ${rowSpan}>Jenis Proyek</th><th scope="col" ${rowSpan}>Nilai Kontrak</th>
-          <th scope="col" class="pendapatan-total pendapatan-total-paid" ${rowSpan}>Total Sudah Dibayar</th>
-          <th scope="col" class="pendapatan-total pendapatan-total-outstanding" ${rowSpan}>Total Outstanding</th>
-          <th scope="col" class="pendapatan-total" ${rowSpan}>Total Termin</th>
-          <th scope="col" ${rowSpan}>Aksi</th>
-          ${tahunTampil.map(tahun => `<th scope="colgroup" colspan="13" class="pendapatan-year-head">${tahun}</th>`).join("")}
-          ${adaTanpaTanggal ? `<th scope="col" ${rowSpan}>Tanpa Tanggal</th>` : ""}
-        </tr>${tahunTampil.length ? `<tr class="pendapatan-month-head">
-          ${tahunTampil.map(tahun => namaBulanPendapatan.map(nama => `<th scope="col">${nama}</th>`).join("") +
-            `<th scope="col" class="pendapatan-year-total">Total ${tahun}</th>`).join("")}
+          <th scope="col" ${rowSpanPeriode}>No</th><th scope="col" ${rowSpanPeriode}>Proyek</th>
+          <th scope="col" ${rowSpanPeriode}>Jenis Proyek</th><th scope="col" class="amount" ${rowSpanPeriode}>Nilai Kontrak</th>
+          <th scope="col" class="amount pendapatan-total pendapatan-total-paid" ${rowSpanPeriode}>Sudah Dibayar</th>
+          <th scope="col" class="amount pendapatan-total pendapatan-total-outstanding" ${rowSpanPeriode}>Outstanding</th>
+          <th scope="col" class="amount pendapatan-total" ${rowSpanPeriode}>Total Termin</th>
+          <th scope="col" ${rowSpanPeriode}>Aksi</th>
+          ${kolomPeriode.map(kolom => `<th scope="colgroup" colspan="${kolom.bulan.length + 1}" class="pendapatan-year-head"><span class="p2-year-label">${kolom.tahun}</span></th>`).join("")}
+          ${adaTanpaTanggal ? `<th scope="col" class="amount" ${rowSpanPeriode}>Tanpa Tanggal</th>` : ""}
+        </tr>${kolomPeriode.length ? `<tr class="pendapatan-month-head">
+          ${kolomPeriode.map(kolom => kolom.bulan.map(nomor => `<th scope="col" class="amount">${namaBulanPendapatan[nomor]}</th>`).join("") +
+            `<th scope="col" class="amount pendapatan-year-total">Total ${kolom.tahun}</th>`).join("")}
         </tr>` : ""}</thead>
         <tbody>${data.map((row, index) => {
           const { item, perTahun, tanpaTanggal, sudahDibayar, outstanding } = row;
@@ -1968,11 +1941,18 @@ function renderPendapatanBulanan(data, startIndex, tahunTampil, adaTanpaTanggal)
           const sewa = isPendapatanSewa(item);
           const namaProyek = item.nama_proyek || item.nomor_pr || "—";
           const nama = sewa ? `No Req Klien: ${getNoReqSewa(item)}` : namaProyek;
-          const keterangan = sewa ? getKeteranganOrderSewa(item) : getKeteranganProyekPendapatan(item);
-          const subtext = keterangan ? `<span class="pendapatan-subtext">${escapeHtml(keterangan)}</span>` : "";
+          let subtext = "";
+          if (sewa) {
+            const order = getKeteranganOrderSewa(item);
+            subtext = `<span class="pendapatan-subtext p2-subtext-proyek">${escapeHtml(order.proyek)}</span>` +
+              `<span class="pendapatan-subtext p2-subtext-order">${escapeHtml(order.order)}</span>`;
+          } else {
+            const keterangan = getKeteranganProyekPendapatan(item);
+            subtext = keterangan ? `<span class="pendapatan-subtext">${escapeHtml(keterangan)}</span>` : "";
+          }
           const subJenis = getSubJenisPendapatan(item);
-          const nilaiKontrak = getNilaiKontrakBulanan(row);
-          return `<tr>
+          const nilaiKontrak = getNilaiKontrakPendapatan(item);
+          return `<tr${sewa ? ` data-order-id="${escapeHtml(item.proyek_sewa_order_id)}"` : ""}>
             <td>${startIndex + index + 1}</td>
             <td>${link ? `<a href="${link}" class="pendapatan-project-link${sewa ? " pendapatan-sewa-nomor" : ""}">${escapeHtml(nama)}</a>` : escapeHtml(nama)}${subtext}</td>
             <td>${escapeHtml(item.jenis_proyek || "—")}${subJenis ? `<span class="pendapatan-subtext">${escapeHtml(subJenis)}</span>` : ""}</td>
@@ -1984,9 +1964,9 @@ function renderPendapatanBulanan(data, startIndex, tahunTampil, adaTanpaTanggal)
               ? `<button type="button" class="projection-export" data-tambah-termin="${index}" aria-haspopup="dialog"
                   aria-controls="pendapatanTambahDetail" aria-label="Tambah termin ${escapeHtml(nama)}">Tambah Termin</button>`
               : "—"}</td>
-            ${tahunTampil.map(tahun => {
+            ${kolomPeriode.map(({ tahun, bulan }) => {
               const rekap = perTahun.get(tahun);
-              const bulanan = namaBulanPendapatan.map((_, nomor) => cellBulanan(rekap?.bulan[nomor], index, nomor, nama, tahun));
+              const bulanan = bulan.map(nomor => cellBulanan(rekap?.bulan[nomor], index, nomor, nama, tahun));
               return `${bulanan.join("")}<td class="amount pendapatan-year-total">${rekap ? formatRupiah(rekap.total) : "—"}</td>`;
             }).join("")}
             ${adaTanpaTanggal ? cellBulanan(tanpaTanggal, index, "tanpa-tanggal", nama) : ""}

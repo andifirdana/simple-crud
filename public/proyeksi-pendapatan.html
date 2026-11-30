@@ -6,7 +6,7 @@
   <title>Proyeksi Pendapatan - Bisboard</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/project-table-actions.css">
-  <link rel="stylesheet" href="/proyeksi-pendapatan.css">
+  <link rel="stylesheet" href="/proyeksi-pendapatan.css?v=subjenis-1">
 </head>
 <body class="projection-body">
   <div id="sidebarContainer"></div>
@@ -27,9 +27,15 @@
           <option value="">Semua Jenis Proyek</option>
         </select>
       </div>
+      <div class="projection-filter">
+        <label for="projectionSubType">Sub Jenis Proyek</label>
+        <select id="projectionSubType" name="sub_jenis_proyek" disabled>
+          <option value="">Semua Sub Jenis</option>
+        </select>
+      </div>
       <div class="projection-filter projection-search">
-        <label for="projectionSearch">Nama proyek atau nama proyeksi</label>
-        <input type="search" id="projectionSearch" name="search" placeholder="Cari nama proyek" autocomplete="off" maxlength="150">
+        <label for="projectionSearch">Cari proyek atau order Sewa</label>
+        <input type="search" id="projectionSearch" name="search" placeholder="Cari nama proyek, No Req Klien, produk, atau lokasi" autocomplete="off" maxlength="150">
       </div>
       <button type="button" id="projectionExport" class="projection-export" disabled>Ekspor Excel</button>
     </form>
@@ -139,7 +145,7 @@
           <div><dt>Total Awal</dt><dd id="projectionEditorBase">—</dd></div>
           <div><dt>Total Setelah Kenaikan</dt><dd><output id="projectionEditorResult" for="projectionIncreaseInput">—</output></dd></div>
         </dl>
-        <p class="projection-editor-scope">Penyesuaian disimpan di browser ini untuk tahun yang dipilih.</p>
+        <p class="projection-editor-scope" id="projectionEditorScope">Perubahan disimpan di database dan berlaku untuk semua pengguna pada tahun yang dipilih.</p>
         <p id="projectionEditorError" class="projection-message" role="alert" hidden></p>
         <footer>
           <button type="button" id="projectionEditorCancel" class="projection-edit">Batal</button>
@@ -151,6 +157,6 @@
 
   <script src="/layout.js"></script>
   <script src="/sidebar.js"></script>
-  <script src="/proyeksi-pendapatan.js"></script>
+  <script src="/proyeksi-pendapatan.js?v=subjenis-1"></script>
 </body>
 </html>

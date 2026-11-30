@@ -170,6 +170,34 @@
   overflow-wrap: anywhere;
 }
 
+/* Sub jenis proyek di bawah Jenis Proyek. */
+.projection-subtype {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+/* Baris Sewa: No Req Klien di atas nama, rincian order di bawahnya. */
+.projection-sewa-req {
+  display: block;
+  margin-bottom: 2px;
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.projection-sewa-order {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .projection-table tbody td:nth-last-child(2) { font-weight: 750; }
 .projection-table tr > :nth-child(n+4):not(:last-child),
 .projection-detail-table :is(th, td):nth-child(n+3) {

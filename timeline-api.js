@@ -2,17 +2,11 @@
 
 const crypto = require("node:crypto");
 const multer = require("multer");
-const { listTimeline, kolomUploadTimelineBelumAda } = require("./timeline-data");
+const { listTimeline, kolomUploadTimelineBelumAda, validDate } = require("./timeline-data");
 const { simpanActivityLog } = require("./activity-log");
 
 const STATUS = ["Aktif", "Berakhir", "Diperpanjang", "Selesai"];
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
-
-function validDate(value) {
-  if (typeof value !== "string" || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
 
 function text(value, label, max = 2000) {
   if (value === undefined || value === null) return "";

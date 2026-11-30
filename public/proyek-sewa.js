@@ -12,6 +12,7 @@ console.log("PROYEK SEWA JS LOADED");
 let semuaProyekSewa = [];
 let dataTerfilter = [];
 let currentPage = 1;
+let namaProdukSaran = [];
 
 const rowsPerPage = 10;
 
@@ -72,6 +73,13 @@ const jenisProdukUrl =
     ) || ""
   ).trim();
 
+const subJenisProyekUrl =
+  String(
+    proyekSewaUrlParams.get(
+      "sub_jenis_proyek"
+    ) || ""
+  ).trim();
+
 /*
  * Tahun tidak digunakan ketika filter berasal
  * dari kartu PR Belum DO atau PR Sudah DO.
@@ -115,6 +123,11 @@ const totalNilaiDibayar =
     "totalNilaiDibayar"
   );
 
+const totalQuantityProyekSewa =
+  document.getElementById(
+    "totalQuantityProyekSewa"
+  );
+
 const bulanBerjalanLabel =
   document.getElementById(
     "bulanBerjalanLabel"
@@ -128,6 +141,13 @@ const searchProyekSewa =
 const filterJenisProduk =
   document.getElementById(
     "filterJenisProduk"
+  );
+
+const saranJenisProduk = document.getElementById("saranJenisProduk");
+
+const filterSubJenisProyek =
+  document.getElementById(
+    "filterSubJenisProyek"
   );
 
 const filterTahun =
@@ -521,6 +541,19 @@ function updateProyekSewaUrl() {
     );
   }
 
+  const subJenis =
+    String(
+      filterSubJenisProyek
+        ?.value || ""
+    ).trim();
+
+  if (subJenis) {
+    params.set(
+      "sub_jenis_proyek",
+      subJenis
+    );
+  }
+
   if (
     tahun &&
     !statusDoDashboard
@@ -631,7 +664,8 @@ async function loadProyekSewa() {
     semuaProyekSewa =
       ambilArray(result);
 
-    isiFilterJenisProduk();
+    isiSaranJenisProduk();
+    isiFilterSubJenisProyek();
     isiFilterTahun();
     initializeFilterValue();
     applyFilter();
@@ -659,69 +693,146 @@ async function loadProyekSewa() {
 
 
 // =====================================================
-// ISI FILTER JENIS PRODUK
+// FILTER SUB JENIS PROYEK
+// Sub jenis diambil dari tiap produk dalam PR. Satu PR bisa
+// memiliki beberapa sub jenis (misalnya Internet Dedicated & CCTV).
 // =====================================================
 
-function isiFilterJenisProduk() {
-  if (!filterJenisProduk) {
+function kunciSubJenis(value) {
+  return String(value ?? "").trim().toLocaleLowerCase("id-ID");
+}
+
+function getSubJenisProyek(item) {
+  const daftar = Array.isArray(item?.produk_summary)
+    ? item.produk_summary.map(produk => String(produk?.sub_jenis_proyek ?? "").trim()).filter(Boolean)
+    : [];
+  return [...new Map(daftar.map(nama => [kunciSubJenis(nama), nama])).values()];
+}
+
+function isiFilterSubJenisProyek() {
+  if (!filterSubJenisProyek) return;
+
+  const terpilih = filterSubJenisProyek.value || subJenisProyekUrl;
+  const pilihan = new Map();
+  for (const proyek of semuaProyekSewa) {
+    for (const nama of getSubJenisProyek(proyek)) {
+      if (!pilihan.has(kunciSubJenis(nama))) pilihan.set(kunciSubJenis(nama), nama);
+    }
+  }
+
+  // Nilai dari URL tetap dipertahankan walau tidak ada di data.
+  if (terpilih && !pilihan.has(kunciSubJenis(terpilih))) {
+    pilihan.set(kunciSubJenis(terpilih), terpilih);
+  }
+
+  filterSubJenisProyek.replaceChildren(
+    new Option("Semua Sub Jenis", ""),
+    ...[...pilihan.values()]
+      .sort((a, b) => a.localeCompare(b, "id"))
+      .map(nama => new Option(nama, nama))
+  );
+
+  const cocok = [...filterSubJenisProyek.options].find(
+    option => option.value && kunciSubJenis(option.value) === kunciSubJenis(terpilih)
+  );
+  filterSubJenisProyek.value = cocok ? cocok.value : "";
+}
+
+function isiSaranJenisProduk() {
+  const namaProduk = new Set();
+  for (const proyek of semuaProyekSewa) {
+    const produk = Array.isArray(proyek.produk_summary)
+      ? proyek.produk_summary.map(item => item?.item_produk).filter(Boolean)
+      : [];
+
+    if (!produk.length) {
+      produk.push(...String(getJenisProduk(proyek)).split(", "));
+    }
+
+    for (const nama of produk) {
+      const nilai = nama.trim();
+      if (nilai && nilai !== "-") {
+        namaProduk.add(nilai);
+      }
+    }
+  }
+
+  namaProdukSaran = [...namaProduk].sort((a, b) => a.localeCompare(b, "id"));
+  if (filterJenisProduk && saranJenisProduk && document.activeElement === filterJenisProduk) {
+    tampilkanSaranJenisProduk();
+  }
+}
+
+function tutupSaranJenisProduk() {
+  saranJenisProduk.hidden = true;
+  filterJenisProduk.setAttribute("aria-expanded", "false");
+  filterJenisProduk.removeAttribute("aria-activedescendant");
+}
+
+function tampilkanSaranJenisProduk() {
+  const kataKunci = filterJenisProduk.value.trim().toLowerCase();
+  const cocok = namaProdukSaran.filter(nama => nama.toLowerCase().includes(kataKunci));
+  const opsi = cocok.slice(0, 12).map((nama, index) => {
+    const item = document.createElement("li");
+    item.id = `saranJenisProduk-${index}`;
+    item.setAttribute("role", "option");
+    item.setAttribute("aria-selected", "false");
+    item.textContent = nama;
+    return item;
+  });
+
+  saranJenisProduk.replaceChildren(...opsi);
+  saranJenisProduk.scrollTop = 0;
+  saranJenisProduk.hidden = opsi.length === 0;
+  filterJenisProduk.setAttribute("aria-expanded", String(!saranJenisProduk.hidden));
+  filterJenisProduk.removeAttribute("aria-activedescendant");
+}
+
+function pilihSaranJenisProduk(opsi) {
+  filterJenisProduk.value = opsi.textContent;
+  tutupSaranJenisProduk();
+  applyFilter();
+}
+
+function navigasiSaranJenisProduk(event) {
+  if (event.isComposing) {
     return;
   }
 
-  const nilaiSebelumnya =
-    filterJenisProduk.value;
-
-  const daftar = [
-    ...new Set(
-      semuaProyekSewa
-        .map(
-          item =>
-            getJenisProduk(item)
-        )
-        .filter(
-          item =>
-            item &&
-            item !== "-"
-        )
-    )
-  ].sort(
-    (a, b) =>
-      a.localeCompare(
-        b,
-        "id"
-      )
-  );
-
-  filterJenisProduk.innerHTML = `
-    <option value="">
-      Semua Jenis Produk
-    </option>
-  `;
-
-  daftar.forEach(
-    item => {
-      const option =
-        document.createElement(
-          "option"
-        );
-
-      option.value =
-        item;
-
-      option.textContent =
-        item;
-
-      filterJenisProduk
-        .appendChild(option);
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (saranJenisProduk.hidden) {
+      tampilkanSaranJenisProduk();
     }
-  );
+    if (saranJenisProduk.hidden) {
+      return;
+    }
 
-  if (
-    daftar.includes(
-      nilaiSebelumnya
-    )
-  ) {
-    filterJenisProduk.value =
-      nilaiSebelumnya;
+    event.preventDefault();
+    const aktif = saranJenisProduk.querySelector('[aria-selected="true"]');
+    const berikutnya = event.key === "ArrowDown"
+      ? aktif?.nextElementSibling ?? saranJenisProduk.firstElementChild
+      : aktif?.previousElementSibling ?? saranJenisProduk.lastElementChild;
+
+    aktif?.setAttribute("aria-selected", "false");
+    berikutnya.setAttribute("aria-selected", "true");
+    filterJenisProduk.setAttribute("aria-activedescendant", berikutnya.id);
+    berikutnya.scrollIntoView({ block: "nearest" });
+    return;
+  }
+
+  if (saranJenisProduk.hidden) {
+    return;
+  }
+
+  if (event.key === "Escape") {
+    event.preventDefault();
+    tutupSaranJenisProduk();
+  } else if (event.key === "Enter") {
+    const aktif = saranJenisProduk.querySelector('[aria-selected="true"]');
+    if (aktif) {
+      event.preventDefault();
+      pilihSaranJenisProduk(aktif);
+    }
   }
 }
 
@@ -820,21 +931,6 @@ function initializeFilterValue() {
       searchUrl;
   }
 
-  if (filterJenisProduk) {
-    const tersedia = [
-      ...filterJenisProduk.options
-    ].some(
-      option =>
-        option.value ===
-        jenisProdukUrl
-    );
-
-    filterJenisProduk.value =
-      tersedia
-        ? jenisProdukUrl
-        : "";
-  }
-
   if (filterTahun) {
     /*
      * Filter tahun dikosongkan jika halaman
@@ -893,6 +989,11 @@ function applyFilter() {
             ?.value || ""
         ).trim();
 
+  const subJenisDipilih =
+    kunciSubJenis(
+      filterSubJenisProyek?.value
+    );
+
   dataTerfilter =
     semuaProyekSewa.filter(
       item => {
@@ -921,8 +1022,13 @@ function applyFilter() {
 
         const cocokProduk =
           !jenisProduk ||
-          produkItem ===
-            jenisProduk;
+          produkItem.includes(jenisProduk);
+
+        const cocokSubJenis =
+          !subJenisDipilih ||
+          getSubJenisProyek(item).some(
+            nama => kunciSubJenis(nama) === subJenisDipilih
+          );
 
         let cocokTahun = true;
 
@@ -980,6 +1086,7 @@ function applyFilter() {
         return (
           cocokKeyword &&
           cocokProduk &&
+          cocokSubJenis &&
           cocokTahun &&
           cocokStatusDo
         );
@@ -1437,6 +1544,14 @@ function renderSummary(
         rupiah(dibayar);
   }
 
+  if (totalQuantityProyekSewa) {
+    const totalQuantity = dataSummary
+      .flatMap(getOrderProyekSewa)
+      .reduce((total, order) => total + angka(order?.quantity), 0);
+
+    totalQuantityProyekSewa.textContent = totalQuantity.toLocaleString("id-ID");
+  }
+
   if (bulanBerjalanLabel) {
     bulanBerjalanLabel
       .textContent =
@@ -1731,13 +1846,42 @@ searchProyekSewa
     applyFilter
   );
 
-filterJenisProduk
+if (filterJenisProduk) {
+  filterJenisProduk.value = jenisProdukUrl;
+  filterJenisProduk.addEventListener("input", applyFilter);
+}
+
+if (filterJenisProduk && saranJenisProduk) {
+  filterJenisProduk.addEventListener("input", tampilkanSaranJenisProduk);
+  filterJenisProduk.addEventListener("focus", tampilkanSaranJenisProduk);
+  filterJenisProduk.addEventListener("click", () => {
+    if (saranJenisProduk.hidden) {
+      tampilkanSaranJenisProduk();
+    }
+  });
+  filterJenisProduk.addEventListener("blur", tutupSaranJenisProduk);
+  filterJenisProduk.addEventListener("keydown", navigasiSaranJenisProduk);
+
+  saranJenisProduk.addEventListener("mousedown", event => {
+    if (event.target.closest('[role="option"]')) {
+      event.preventDefault();
+    }
+  });
+  saranJenisProduk.addEventListener("click", event => {
+    const opsi = event.target.closest('[role="option"]');
+    if (opsi) {
+      pilihSaranJenisProduk(opsi);
+    }
+  });
+}
+
+filterTahun
   ?.addEventListener(
     "change",
     applyFilter
   );
 
-filterTahun
+filterSubJenisProyek
   ?.addEventListener(
     "change",
     applyFilter
@@ -1755,6 +1899,10 @@ resetFilter
       if (filterJenisProduk) {
         filterJenisProduk.value =
           "";
+
+        if (saranJenisProduk) {
+          tutupSaranJenisProduk();
+        }
       }
 
       if (filterTahun) {
@@ -1763,6 +1911,11 @@ resetFilter
 
         filterTahun.disabled =
           false;
+      }
+
+      if (filterSubJenisProyek) {
+        filterSubJenisProyek.value =
+          "";
       }
 
       statusDoDashboard = "";

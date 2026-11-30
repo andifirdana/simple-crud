@@ -1,3 +1,19 @@
 # Abaikan file environment di folder utama dan subfolder
 .env
 .env.*
+# Dependensi Node (dibuat ulang dengan npm install)
+node_modules/
+
+# File sistem macOS
+.DS_Store
+
+# Cache Python
+__pycache__/
+*.pyc
+
+# Log
+*.log
+npm-debug.log*
+
+# Pengaturan lokal Claude Code (opsional)
+.claude/settings.local.json

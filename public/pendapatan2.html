@@ -3,68 +3,91 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Pendapatan 2 - Bisboard</title>
+  <title>Proyeksi Pendapatan - Bisboard</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/proyeksi-pendapatan.css">
-  <link rel="stylesheet" href="/pendapatan2.css">
+  <link rel="stylesheet" href="/pendapatan2.css?v=redesign-2">
 </head>
 <body class="projection-body" data-pendapatan-bulanan>
   <div id="sidebarContainer"></div>
 
   <main class="projection-page pendapatan2-page">
-    <header class="projection-header">
+    <header class="projection-header p2-header">
       <h1>Proyeksi Pendapatan</h1>
+      <button type="button" id="pendapatanExport" class="projection-export p2-export" disabled>
+        <svg class="p2-btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14"/></svg>
+        Unduh Excel
+      </button>
     </header>
 
-    <div class="projection-filters" role="search" aria-label="Filter pendapatan">
-      <div class="projection-filter">
-        <label for="filterBulanAwalPendapatan">Bulan Awal</label>
-        <select id="filterBulanAwalPendapatan"><option value="">Awal tahun</option></select>
+    <dl class="projection-summary p2-summary" aria-label="Ringkasan pendapatan" aria-live="polite">
+      <div class="p2-card p2-card-featured">
+        <span class="p2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg></span>
+        <div class="p2-card-text"><dt>Total Pendapatan</dt><dd id="totalPendapatan">—</dd></div>
       </div>
-      <div class="projection-filter">
-        <label for="filterTahunAwalPendapatan">Tahun Awal</label>
-        <select id="filterTahunAwalPendapatan"><option value="">Tanpa batas awal</option></select>
+      <div class="p2-card">
+        <span class="p2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span>
+        <div class="p2-card-text"><dt>Total Sudah Dibayar</dt><dd id="totalSudahDibayar">—</dd></div>
       </div>
-      <div class="projection-filter">
-        <label for="filterBulanAkhirPendapatan">Bulan Akhir</label>
-        <select id="filterBulanAkhirPendapatan"><option value="">Akhir tahun</option></select>
+      <div class="p2-card">
+        <span class="p2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 6h16v12H4z"/><path d="m4 7 8 6 8-6"/></svg></span>
+        <div class="p2-card-text"><dt>Total Proses Invoicing</dt><dd id="totalProses">—</dd></div>
       </div>
-      <div class="projection-filter">
-        <label for="filterTahunAkhirPendapatan">Tahun Akhir</label>
-        <select id="filterTahunAkhirPendapatan"><option value="">Tanpa batas akhir</option></select>
+      <div class="p2-card">
+        <span class="p2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h3"/></svg></span>
+        <div class="p2-card-text"><dt>Total Belum Ditagih</dt><dd id="totalBelumDibayar">—</dd></div>
       </div>
-      <div class="projection-filter">
-        <label for="filterJenisPendapatan">Jenis Proyek</label>
-        <select id="filterJenisPendapatan"></select>
+      <div class="p2-card">
+        <span class="p2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+        <div class="p2-card-text"><dt>Total Belum Tercatat</dt><dd id="totalBelumTercatat">—</dd></div>
       </div>
-      <div class="projection-filter">
-        <label for="filterSubJenisPendapatan">Subjenis Proyek</label>
-        <select id="filterSubJenisPendapatan"><option value="">Semua Subjenis Proyek</option></select>
+    </dl>
+
+    <section class="p2-filter-panel" role="search" aria-label="Filter pendapatan">
+      <div class="p2-filter-grid">
+        <div class="projection-filter">
+          <label for="filterBulanAwalPendapatan">Bulan Awal</label>
+          <select id="filterBulanAwalPendapatan"><option value="">Awal tahun</option></select>
+        </div>
+        <div class="projection-filter">
+          <label for="filterTahunAwalPendapatan">Tahun Awal</label>
+          <select id="filterTahunAwalPendapatan"><option value="">Tanpa batas awal</option></select>
+        </div>
+        <div class="projection-filter">
+          <label for="filterBulanAkhirPendapatan">Bulan Akhir</label>
+          <select id="filterBulanAkhirPendapatan"><option value="">Akhir tahun</option></select>
+        </div>
+        <div class="projection-filter">
+          <label for="filterTahunAkhirPendapatan">Tahun Akhir</label>
+          <select id="filterTahunAkhirPendapatan"><option value="">Tanpa batas akhir</option></select>
+        </div>
+        <div class="projection-filter">
+          <label for="filterJenisPendapatan">Jenis Proyek</label>
+          <select id="filterJenisPendapatan"></select>
+        </div>
+        <div class="projection-filter">
+          <label for="filterSubJenisPendapatan">Subjenis Proyek</label>
+          <select id="filterSubJenisPendapatan"><option value="">Semua Subjenis Proyek</option></select>
+        </div>
+        <div class="projection-filter">
+          <label for="filterStatusPembayaranPendapatan">Status Pembayaran</label>
+          <select id="filterStatusPembayaranPendapatan"></select>
+        </div>
       </div>
-      <div class="projection-filter">
-        <label for="filterStatusPembayaranPendapatan">Status Pembayaran</label>
-        <select id="filterStatusPembayaranPendapatan"></select>
+      <div class="p2-search-row">
+        <div class="projection-filter projection-search p2-search">
+          <label for="searchPendapatan" class="p2-visually-hidden">Pencarian</label>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="searchPendapatan" type="search" placeholder="Cari proyek, klien, termin, kategori atau No Req Klien" autocomplete="off">
+        </div>
+        <button type="button" id="resetPendapatanFilter" class="projection-edit p2-reset">Reset</button>
       </div>
-      <div class="projection-filter projection-search">
-        <label for="searchPendapatan">Pencarian</label>
-        <input id="searchPendapatan" type="search" placeholder="Cari proyek, klien, termin, kategori atau No Req Klien" autocomplete="off">
-      </div>
-      <button type="button" id="resetPendapatanFilter" class="projection-edit">Reset</button>
-      <button type="button" id="pendapatanExport" class="projection-export" disabled>Unduh Excel</button>
-    </div>
+    </section>
     <p class="projection-message" id="pendapatanRentangError" role="alert" hidden>Periode awal harus sama dengan atau sebelum periode akhir.</p>
     <p class="projection-message" id="pendapatanLoadError" role="alert" hidden></p>
     <p class="pendapatan2-filter-info" id="pendapatanStatusInfo" role="status" hidden></p>
     <p class="pendapatan2-filter-info" id="pendapatanEditNotice" role="status" hidden></p>
     <p class="projection-message" id="pendapatanExportError" role="alert" hidden></p>
-
-    <dl class="projection-summary" aria-label="Ringkasan pendapatan" aria-live="polite">
-      <div><dt>Total Pendapatan</dt><dd id="totalPendapatan">—</dd></div>
-      <div><dt>Total Belum Ditagih</dt><dd id="totalBelumDibayar">—</dd></div>
-      <div><dt>Total Request Invoice</dt><dd id="totalProses">—</dd></div>
-      <div><dt>Termin Dibayar</dt><dd id="jumlahTerminDibayar">—</dd></div>
-      <div><dt>Termin Belum Dibayar</dt><dd id="jumlahTerminBelumDibayar">—</dd></div>
-    </dl>
 
     <section class="projection-panel" aria-label="Daftar pendapatan">
       <div id="pendapatanGroup">
@@ -191,6 +214,6 @@
 
   <script src="/layout.js"></script>
   <script src="/sidebar.js"></script>
-  <script src="/pendapatan.js?v=filter-subjenis"></script>
+  <script src="/pendapatan.js?v=p2-ringkasan-3"></script>
 </body>
 </html>

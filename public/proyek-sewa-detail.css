@@ -1,0 +1,937 @@
+/* =====================================================
+   REDESAIN DETAIL PROYEK SEWA
+   Semua aturan dibatasi pada body.sewa-detail-page dan dimuat
+   setelah <style> inline halaman sehingga tidak mengubah halaman lain.
+===================================================== */
+
+.sewa-detail-page {
+  --sd-navy: #1b2559;
+  --sd-ink: #2b3674;
+  --sd-label: #6b7899;
+  --sd-muted: #8f9bba;
+  --sd-bg: #f4f7fe;
+  --sd-surface: #ffffff;
+  --sd-soft: #f7f8fe;
+  --sd-border: #e6eaf5;
+  --sd-purple: #5b4fe0;
+  --sd-purple-dark: #4a3ec7;
+  --sd-purple-soft: #efedff;
+  --sd-purple-line: #c9c3fb;
+  --sd-danger: #d92d4c;
+  --sd-shadow: 0 10px 30px rgba(27, 37, 89, 0.06);
+  --sd-radius: 16px;
+
+  background: var(--sd-bg);
+  color: var(--sd-ink);
+}
+
+.sewa-detail-page .main-content {
+  min-width: 0;
+  background: var(--sd-bg);
+}
+
+.sewa-detail-page .detail-page {
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+.sewa-detail-page [hidden] {
+  display: none !important;
+}
+
+/* ---------------- Tombol ---------------- */
+
+.sewa-detail-page .btn {
+  border-radius: 10px;
+  font-weight: 650;
+}
+
+.sewa-detail-page .btn-primary {
+  border-color: var(--sd-purple);
+  background: var(--sd-purple);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(91, 79, 224, 0.24);
+}
+
+.sewa-detail-page .btn-primary:hover:not(:disabled) {
+  border-color: var(--sd-purple-dark);
+  background: var(--sd-purple-dark);
+}
+
+.sewa-detail-page .btn-secondary {
+  border-color: var(--sd-border);
+  background: var(--sd-surface);
+  color: var(--sd-ink);
+}
+
+.sewa-detail-page .btn-secondary:hover:not(:disabled) {
+  border-color: var(--sd-purple-line);
+  background: var(--sd-purple-soft);
+  color: var(--sd-purple-dark);
+}
+
+.sewa-detail-page .btn:focus-visible,
+.sewa-detail-page .link-button:focus-visible,
+.sewa-detail-page .product-panel-toggle:focus-visible,
+.sewa-detail-page .row-menu-toggle:focus-visible,
+.sewa-detail-page .row-menu-item:focus-visible {
+  outline: 3px solid #b3aafc;
+  outline-offset: 2px;
+}
+
+.sewa-detail-page .btn-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sewa-detail-page .link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sd-purple);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sewa-detail-page .link-button:hover {
+  color: var(--sd-purple-dark);
+}
+
+/* ---------------- Header ---------------- */
+
+.sewa-detail-page .detail-header {
+  align-items: flex-start;
+  margin-bottom: 22px;
+}
+
+.sewa-detail-page .detail-heading {
+  min-width: 0;
+}
+
+.sewa-detail-page .breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  color: var(--sd-label);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sewa-detail-page .breadcrumb li + li::before {
+  content: "/";
+  margin-right: 6px;
+  color: var(--sd-muted);
+}
+
+.sewa-detail-page .breadcrumb a {
+  color: var(--sd-label);
+  text-decoration: none;
+}
+
+.sewa-detail-page .breadcrumb a:hover {
+  color: var(--sd-purple);
+  text-decoration: underline;
+}
+
+.sewa-detail-page .breadcrumb [aria-current="page"] {
+  color: var(--sd-navy);
+  font-weight: 650;
+}
+
+.sewa-detail-page .detail-header h1 {
+  margin: 0 0 4px;
+  color: var(--sd-navy);
+  font-size: clamp(22px, 2.1vw, 30px);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+.sewa-detail-page .detail-header p {
+  color: var(--sd-label);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---------------- Kartu ringkasan ---------------- */
+
+.sewa-detail-page .summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 22px;
+}
+
+.sewa-detail-page .summary-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 150px;
+  padding: clamp(14px, 1.2vw, 20px);
+  overflow: hidden;
+  container-type: inline-size;
+  background: var(--sd-surface);
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius);
+  box-shadow: inset 4px 0 0 var(--sd-purple-line), var(--sd-shadow);
+}
+
+.sewa-detail-page .summary-card::before {
+  display: none;
+}
+
+.sewa-detail-page .summary-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-bottom: 6px;
+  border-radius: 11px;
+  background: var(--sd-purple-soft);
+  color: var(--sd-purple);
+}
+
+.sewa-detail-page .summary-icon svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.sewa-detail-page .summary-card .summary-label {
+  margin: 0;
+  color: var(--sd-label);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* Nominal mengikuti lebar kartu (container query) agar Rupiah lengkap tetap satu baris. */
+.sewa-detail-page .summary-card .summary-value {
+  width: 100%;
+  margin: 0;
+  color: var(--sd-navy);
+  font-size: clamp(13px, 11cqi, 26px);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sewa-detail-page .summary-card .summary-note {
+  margin: auto 0 0;
+  color: var(--sd-muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.sewa-detail-page .summary-card-featured {
+  border-color: transparent;
+  background: linear-gradient(135deg, #4338ca 0%, #5b4fe0 55%, #7b6cf6 100%);
+  box-shadow: 0 14px 30px rgba(67, 56, 202, 0.28);
+}
+
+.sewa-detail-page .summary-card-featured .summary-icon {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.sewa-detail-page .summary-card-featured .summary-label,
+.sewa-detail-page .summary-card-featured .summary-value,
+.sewa-detail-page .summary-card-featured .summary-note {
+  color: #ffffff;
+}
+
+.sewa-detail-page .summary-card-featured .summary-note {
+  opacity: 0.85;
+}
+
+/* ---------------- Kartu bagian ---------------- */
+
+.sewa-detail-page .detail-card {
+  margin-bottom: 22px;
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius);
+  box-shadow: var(--sd-shadow);
+}
+
+.sewa-detail-page .card-header {
+  padding: 18px 22px;
+  border-bottom-color: var(--sd-border);
+}
+
+.sewa-detail-page .card-header h2 {
+  color: var(--sd-navy);
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.sewa-detail-page .card-header p {
+  color: var(--sd-label);
+}
+
+.sewa-detail-page .card-body {
+  padding: 20px 22px;
+}
+
+/* ---------------- Informasi proyek ---------------- */
+
+.sewa-detail-page .info-panel .info-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px 28px;
+  margin: 0;
+}
+
+.sewa-detail-page .info-panel .info-item {
+  margin: 0;
+}
+
+.sewa-detail-page .info-panel .info-label {
+  margin-bottom: 6px;
+  color: var(--sd-label);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sewa-detail-page .info-panel .info-value {
+  margin: 0;
+  color: var(--sd-navy);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sewa-detail-page .info-rujukan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.sewa-detail-page .rujukan-list {
+  margin: 0;
+  padding-left: 22px;
+  color: var(--sd-navy);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.9;
+}
+
+/* ---------------- Panel produk ---------------- */
+
+.sewa-detail-page .product-edit-container {
+  gap: 16px;
+}
+
+.sewa-detail-page .product-panel {
+  border: 1px solid var(--sd-border);
+  border-radius: 14px;
+  background: var(--sd-surface);
+  box-shadow: 0 4px 14px rgba(27, 37, 89, 0.04);
+}
+
+.sewa-detail-page .product-panel-header {
+  gap: 14px;
+  padding: 12px 16px;
+  background: var(--sd-soft);
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.sewa-detail-page .product-panel.is-collapsed .product-panel-header {
+  border-bottom-color: transparent;
+}
+
+.sewa-detail-page .product-panel-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sewa-detail-page .product-panel-chevron {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: var(--sd-purple);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.15s ease;
+}
+
+.sewa-detail-page .product-panel.is-collapsed .product-panel-chevron {
+  transform: rotate(-90deg);
+}
+
+.sewa-detail-page .product-panel-heading {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sewa-detail-page .product-panel-index {
+  color: var(--sd-purple);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sewa-detail-page .product-panel-name {
+  color: var(--sd-navy);
+  font-size: 15px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.sewa-detail-page .product-panel-meta {
+  color: var(--sd-label);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.sewa-detail-page .product-panel-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+}
+
+.sewa-detail-page .product-panel-count {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--sd-purple-soft);
+  color: var(--sd-purple-dark);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.sewa-detail-page .product-panel-body {
+  padding: 16px;
+}
+
+.sewa-detail-page .product-panel.is-editing .inline-product-grid {
+  margin-bottom: 16px;
+}
+
+.sewa-detail-page .inline-order-section {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.sewa-detail-page .product-panel.is-editing .inline-order-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--sd-border);
+}
+
+/* ---------------- Toolbar order ---------------- */
+
+.sewa-detail-page .order-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.sewa-detail-page .order-search {
+  position: relative;
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  max-width: 360px;
+}
+
+.sewa-detail-page .order-search svg {
+  position: absolute;
+  left: 12px;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--sd-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.sewa-detail-page .order-search-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--sd-border);
+  border-radius: 10px;
+  background: var(--sd-soft);
+  color: var(--sd-navy);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.sewa-detail-page .order-search-input::placeholder {
+  color: var(--sd-muted);
+}
+
+.sewa-detail-page .order-search-input:focus {
+  border-color: var(--sd-purple);
+  background: #ffffff;
+  box-shadow: 0 0 0 3px rgba(91, 79, 224, 0.14);
+}
+
+.sewa-detail-page .inline-order-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Aksi Excel: outline. Tambah Order: ungu solid. */
+.sewa-detail-page .btn-order-template,
+.sewa-detail-page .btn-order-upload {
+  border: 1px solid var(--sd-purple-line);
+  background: #ffffff;
+  color: var(--sd-purple-dark);
+  box-shadow: none;
+}
+
+.sewa-detail-page .btn-order-template:hover,
+.sewa-detail-page .btn-order-upload:hover:not(:disabled) {
+  border-color: var(--sd-purple);
+  background: var(--sd-purple-soft);
+}
+
+.sewa-detail-page .btn-order-upload:disabled {
+  border-color: var(--sd-border);
+  background: #f1f3f9;
+  color: #7c869f;
+  opacity: 1;
+}
+
+.sewa-detail-page .btn-order-add {
+  border: 1px solid var(--sd-purple);
+  background: var(--sd-purple);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(91, 79, 224, 0.26);
+}
+
+.sewa-detail-page .btn-order-add:hover:not(:disabled) {
+  border-color: var(--sd-purple-dark);
+  background: var(--sd-purple-dark);
+}
+
+/* ---------------- Tabel order ---------------- */
+
+/* Scroll horizontal hanya di area tabel. */
+.sewa-detail-page .order-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--sd-border);
+  border-radius: 12px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Beri ruang agar daftar pilihan lokasi tidak terpotong oleh area scroll. */
+.sewa-detail-page .order-table-wrap:has(.sewa-search-options:not([hidden])) {
+  padding-bottom: 240px;
+}
+
+.sewa-detail-page table.inline-order-list {
+  display: table;
+  width: 100%;
+  min-width: 720px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13.5px;
+}
+
+.sewa-detail-page .product-panel.is-editing table.inline-order-list {
+  min-width: 880px;
+}
+
+.sewa-detail-page .order-table thead th {
+  padding: 11px 14px;
+  background: var(--sd-soft);
+  border-bottom: 1px solid var(--sd-border);
+  color: var(--sd-label);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.sewa-detail-page .order-table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sewa-detail-page .order-table .aksi {
+  width: 64px;
+  text-align: center;
+}
+
+/* Setiap order = satu <tbody>; batalkan gaya grid kartu order lama. */
+.sewa-detail-page tbody.inline-order-row {
+  display: table-row-group;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.sewa-detail-page .order-table td {
+  padding: 12px 14px;
+  border-top: 1px solid var(--sd-border);
+  color: var(--sd-ink);
+  vertical-align: middle;
+}
+
+.sewa-detail-page .order-table tbody:first-of-type tr:first-child td {
+  border-top: 0;
+}
+
+.sewa-detail-page .order-table tbody.inline-order-row:hover > tr > td {
+  background: #fafaff;
+}
+
+.sewa-detail-page .order-table .order-noreq-text {
+  color: var(--sd-navy);
+  font-weight: 700;
+}
+
+.sewa-detail-page .order-table .order-total-harga {
+  color: var(--sd-navy);
+  font-weight: 700;
+}
+
+.sewa-detail-page .order-empty td,
+.sewa-detail-page .order-empty-search td {
+  padding: 22px 14px;
+  color: var(--sd-label);
+  text-align: center;
+}
+
+/* Mode edit: input di dalam sel */
+.sewa-detail-page .order-table .inline-control {
+  height: 38px;
+  border-color: var(--sd-border);
+  border-radius: 9px;
+}
+
+.sewa-detail-page .order-table .inline-control:focus {
+  border-color: var(--sd-purple);
+  box-shadow: 0 0 0 3px rgba(91, 79, 224, 0.14);
+}
+
+.sewa-detail-page .order-table .num .inline-control {
+  text-align: right;
+}
+
+.sewa-detail-page .order-table .order-no-req { min-width: 150px; }
+.sewa-detail-page .order-table .order-lokasi { min-width: 210px; }
+.sewa-detail-page .order-table .order-quantity { width: 96px; }
+.sewa-detail-page .order-table td.order-quantity .inline-control { min-width: 72px; }
+.sewa-detail-page .order-table td.order-harga-bulan .inline-control,
+.sewa-detail-page .order-table td.order-total-harga .inline-control { min-width: 140px; }
+
+.sewa-detail-page .order-table .order-extra > td {
+  padding: 4px 14px 16px;
+  border-top: 0;
+  background: #fafaff;
+}
+
+.sewa-detail-page .order-extra-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 14px;
+  border: 1px dashed var(--sd-purple-line);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+/* Batalkan grid-column span dari gaya kartu order lama. */
+.sewa-detail-page .order-extra-grid > .inline-form-group {
+  grid-column: auto !important;
+}
+
+.sewa-detail-page .order-extra-grid .inline-form-group label {
+  color: var(--sd-label);
+}
+
+/* ---------------- Menu aksi ⋯ ---------------- */
+
+.sewa-detail-page .row-menu {
+  display: inline-block;
+}
+
+.sewa-detail-page .row-menu-toggle {
+  width: 34px;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sd-label);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sewa-detail-page .row-menu-toggle:hover,
+.sewa-detail-page .row-menu-toggle[aria-expanded="true"] {
+  border-color: var(--sd-purple-line);
+  background: var(--sd-purple-soft);
+  color: var(--sd-purple-dark);
+}
+
+.sewa-detail-page .row-menu-list {
+  position: fixed;
+  z-index: 2000;
+  display: grid;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--sd-border);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 16px 40px rgba(27, 37, 89, 0.16);
+}
+
+.sewa-detail-page .row-menu-item {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--sd-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sewa-detail-page .row-menu-item:hover,
+.sewa-detail-page .row-menu-item:focus-visible {
+  background: var(--sd-purple-soft);
+  color: var(--sd-purple-dark);
+}
+
+.sewa-detail-page .row-menu-item.is-danger {
+  color: var(--sd-danger);
+}
+
+.sewa-detail-page .row-menu-item.is-danger:hover {
+  background: #fff0f3;
+  color: var(--sd-danger);
+}
+
+/* ---------------- Modal ---------------- */
+
+.sewa-detail-page .modal-medium {
+  max-width: 640px;
+}
+
+.sewa-detail-page .modal-header h2 {
+  color: var(--sd-navy);
+}
+
+.sewa-detail-page .order-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.sewa-detail-page .order-detail-item {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--sd-border);
+  border-radius: 10px;
+  background: var(--sd-soft);
+}
+
+.sewa-detail-page .order-detail-item dt {
+  margin-bottom: 4px;
+  color: var(--sd-label);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sewa-detail-page .order-detail-item dd {
+  margin: 0;
+  color: var(--sd-navy);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------- Responsif ---------------- */
+
+/* Di bawah 1200 px lima kartu tidak cukup lebar: izinkan turun baris. */
+@media (max-width: 1199px) {
+  .sewa-detail-page .summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sewa-detail-page .info-panel .info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sewa-detail-page .order-extra-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .sewa-detail-page .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .sewa-detail-page .summary-card {
+    min-height: 132px;
+  }
+
+  .sewa-detail-page .detail-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .sewa-detail-page .header-action,
+  .sewa-detail-page .header-action .btn {
+    width: 100%;
+  }
+
+  .sewa-detail-page .card-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sewa-detail-page .card-header-actions {
+    justify-content: stretch;
+  }
+
+  .sewa-detail-page .card-header-actions .btn {
+    flex: 1 1 auto;
+  }
+
+  .sewa-detail-page .order-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sewa-detail-page .order-search {
+    flex: none;
+    max-width: none;
+  }
+
+  .sewa-detail-page .inline-order-buttons .btn {
+    flex: 1 1 auto;
+  }
+
+  .sewa-detail-page .product-panel-header {
+    flex-wrap: wrap;
+  }
+
+  .sewa-detail-page .product-panel-side {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* Komponen sidebar bersama selalu fixed + margin-left; di layar sempit
+   halaman ini menumpuk sidebar di atas konten agar tidak meluber ke samping. */
+@media (max-width: 650px) {
+  .sewa-detail-page .sidebar,
+  body.sewa-detail-page.sidebar-collapsed #sidebar {
+    position: relative !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .sewa-detail-page .app-layout {
+    flex-direction: column;
+  }
+
+  .sewa-detail-page .main-content,
+  body.sewa-detail-page.sidebar-collapsed .main-content {
+    width: 100% !important;
+    margin-left: 0 !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .sewa-detail-page .main-content {
+    padding: 14px;
+  }
+
+  .sewa-detail-page .card-header,
+  .sewa-detail-page .card-body,
+  .sewa-detail-page .product-panel-body {
+    padding: 14px;
+  }
+
+  .sewa-detail-page .summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sewa-detail-page .summary-card {
+    min-height: 0;
+  }
+
+  .sewa-detail-page .summary-card .summary-value {
+    font-size: clamp(18px, 7cqi, 24px);
+  }
+
+  .sewa-detail-page .info-panel .info-grid,
+  .sewa-detail-page .order-extra-grid,
+  .sewa-detail-page .order-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* No Req Klien yang sama dengan order lain */
+.sewa-detail-page .order-table .inline-control.is-duplikat {
+  border-color: var(--sd-danger);
+  background: #fff5f7;
+  box-shadow: 0 0 0 3px rgba(217, 45, 76, 0.12);
+}
