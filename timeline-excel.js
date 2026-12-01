@@ -22,6 +22,15 @@ function runExcel(mode, input) {
       (error, stdout, stderr) => {
         runningJobs--;
         if (error) {
+          // Catat penyebab di log server (python tidak ditemukan, timeout,
+          // output terlalu besar, atau error Python). Isi data tidak dicatat.
+          console.error(`ERROR EXCEL (${mode}):`, {
+            code: error.code,
+            signal: error.signal,
+            killed: error.killed,
+            message: error.message.split("\n")[0],
+            stderr: String(stderr || "").slice(0, 2000)
+          });
           let message = "Pemrosesan Excel gagal. Silakan coba kembali.";
           let status = 500;
           if (membacaExcel && !error.killed) {

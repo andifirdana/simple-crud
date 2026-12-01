@@ -484,7 +484,9 @@ def main():
             raise ValueError("Operasi Excel tidak valid.")
     except Exception as error:
         message = str(error) if isinstance(error, ValueError) else "File Excel rusak atau formatnya tidak didukung."
-        sys.stderr.write(json.dumps({'error': message}, ensure_ascii=False))
+        # "detail" hanya untuk log server; pengguna tetap melihat "error".
+        detail = f"{type(error).__name__}: {error}"[:500]
+        sys.stderr.write(json.dumps({'error': message, 'detail': detail}, ensure_ascii=False))
         sys.exit(1)
 
 
