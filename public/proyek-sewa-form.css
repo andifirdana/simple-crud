@@ -1,0 +1,406 @@
+/* =====================================================
+   REDESAIN FORM PROYEK SEWA
+   Memakai token, tombol, kartu, panel produk, dan tabel order
+   dari proyek-sewa-detail.css (body.sewa-detail-page).
+   File ini hanya berisi bagian yang khusus ada di form.
+===================================================== */
+
+.sewa-form-redesain .sewa-form-page {
+  max-width: 1600px;
+  margin: 0 auto;
+  padding-bottom: 8px;
+}
+
+/* ---------------- Header ---------------- */
+
+.sewa-form-redesain .detail-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.sewa-form-redesain .detail-header p {
+  margin: 0;
+}
+
+.sewa-form-redesain .header-action {
+  display: flex;
+  gap: 10px;
+}
+
+/* ---------------- Kartu bagian ---------------- */
+
+.sewa-form-redesain .form-card.detail-card {
+  overflow: visible;
+  background: var(--sd-surface);
+}
+
+.sewa-form-redesain .card-header {
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.sewa-form-redesain .card-header h2 {
+  margin: 0 0 4px;
+}
+
+.sewa-form-redesain .card-header p {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.sewa-form-redesain .card-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* ---------------- Field form ---------------- */
+
+.sewa-form-redesain .form-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 22px;
+}
+
+.sewa-form-redesain .form-group label,
+.sewa-form-redesain .inline-form-group label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--sd-label);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.sewa-form-redesain .required {
+  color: var(--sd-danger);
+}
+
+.sewa-form-redesain .form-control,
+.sewa-form-redesain .sewa-search-select .sewa-search-input {
+  height: 42px;
+  border: 1px solid var(--sd-border);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--sd-navy);
+  font-size: 13.5px;
+}
+
+.sewa-form-redesain textarea.form-control {
+  height: auto;
+  min-height: 42px;
+  resize: vertical;
+}
+
+.sewa-form-redesain .form-control::placeholder,
+.sewa-form-redesain .sewa-search-input::placeholder {
+  color: var(--sd-muted);
+}
+
+.sewa-form-redesain .form-control:focus,
+.sewa-form-redesain .sewa-search-select .sewa-search-input:focus {
+  outline: none;
+  border-color: var(--sd-purple);
+  box-shadow: 0 0 0 3px rgba(91, 79, 224, 0.14);
+}
+
+.sewa-form-redesain .form-control[readonly],
+.sewa-form-redesain .form-control:disabled,
+.sewa-form-redesain .sewa-search-input:disabled {
+  background: var(--sd-soft);
+  color: var(--sd-label);
+}
+
+.sewa-form-redesain .form-help {
+  color: var(--sd-muted);
+}
+
+.sewa-form-redesain .sewa-search-options .sewa-search-option:hover,
+.sewa-form-redesain .sewa-search-options .sewa-search-option.is-active {
+  background: var(--sd-purple-soft);
+  color: var(--sd-purple-dark);
+}
+
+/* ---------------- Panel produk ---------------- */
+
+.sewa-form-redesain .product-container {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sewa-form-redesain .product-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sewa-form-redesain .product-panel-body {
+  padding: 16px;
+}
+
+.sewa-form-redesain .product-fields {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.6fr) minmax(160px, 1fr) minmax(160px, 1fr) 140px;
+  gap: 14px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.sewa-form-redesain .order-section.inline-order-section {
+  margin-top: 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--sd-border);
+}
+
+/* ---------------- Tabel order ---------------- */
+
+.sewa-form-redesain table.inline-order-list {
+  min-width: 880px;
+}
+
+.sewa-form-redesain .order-table .order-lokasi {
+  min-width: 250px;
+}
+
+.sewa-form-redesain .order-table .sewa-search-select .sewa-search-input {
+  height: 38px;
+  border-radius: 9px;
+}
+
+.sewa-form-redesain .order-table .num .form-control {
+  text-align: right;
+}
+
+.sewa-form-redesain .order-table .order-total-harga .form-control {
+  color: var(--sd-navy);
+  font-weight: 700;
+}
+
+/* Baris yang baru diisi dari Excel ditandai sebentar. */
+.sewa-form-redesain tbody.order-excel-highlight > tr > td {
+  background: var(--sd-purple-soft);
+}
+
+.sewa-form-redesain .order-extra-grid .form-control {
+  height: 38px;
+}
+
+/* ---------------- Preview Excel ---------------- */
+
+.sewa-form-redesain .order-excel-preview {
+  border-color: var(--sd-purple-line);
+  border-radius: 12px;
+}
+
+.sewa-form-redesain .order-excel-table thead th {
+  background: var(--sd-soft);
+  color: var(--sd-label);
+}
+
+/* ---------------- Pembayaran ---------------- */
+
+.sewa-form-redesain .payment-item {
+  grid-template-columns: minmax(220px, 2fr) minmax(160px, 1fr) minmax(160px, 1fr) minmax(150px, 1fr);
+  background: #ffffff;
+  border: 1px solid var(--sd-border);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(27, 37, 89, 0.04);
+}
+
+.sewa-form-redesain .payment-item > .form-group:has(.syaratPembayaran) {
+  grid-column: 1 / -2;
+}
+
+.sewa-form-redesain .payment-item > .payment-action {
+  grid-column: -2 / -1;
+}
+
+.sewa-form-redesain .payment-item .btnHapusPembayaran {
+  width: 100%;
+}
+
+/* ---------------- Footer simpan ---------------- */
+
+.sewa-form-redesain .form-footer {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-color: var(--sd-border);
+  border-radius: var(--sd-radius);
+  box-shadow: 0 12px 32px rgba(27, 37, 89, 0.12);
+}
+
+.sewa-form-redesain .form-footer-total {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sewa-form-redesain .form-footer-total span {
+  color: var(--sd-label);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sewa-form-redesain .form-footer-total strong {
+  color: var(--sd-navy);
+  font-size: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sewa-form-redesain .form-footer-actions {
+  display: flex;
+  gap: 10px;
+}
+
+/* ---------------- Responsif ---------------- */
+
+@media (max-width: 1199px) {
+  .sewa-form-redesain .form-grid,
+  .sewa-form-redesain .product-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sewa-form-redesain .payment-item {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sewa-form-redesain .payment-item > .form-group:has(.syaratPembayaran),
+  .sewa-form-redesain .payment-item > .payment-action {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .sewa-form-redesain .form-grid,
+  .sewa-form-redesain .product-fields,
+  .sewa-form-redesain .payment-item {
+    grid-template-columns: 1fr;
+  }
+
+  /* Di layar sempit footer tidak menempel agar tidak menutupi isi form. */
+  .sewa-form-redesain .form-footer {
+    position: static;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .sewa-form-redesain .form-footer-actions .btn {
+    flex: 1 1 0;
+  }
+}
+
+/* ---------------- Dialog pesan gagal simpan ---------------- */
+
+.sewa-form-redesain .form-pesan-dialog {
+  /* Ditulis eksplisit: CSS global mereset margin sehingga dialog tidak di tengah. */
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--sd-border);
+  border-radius: var(--sd-radius);
+  background: #ffffff;
+  color: var(--sd-ink);
+  box-shadow: 0 24px 60px rgba(27, 37, 89, 0.24);
+}
+
+.sewa-form-redesain .form-pesan-dialog::backdrop {
+  background: rgba(27, 37, 89, 0.4);
+}
+
+.sewa-form-redesain .form-pesan-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--sd-border);
+}
+
+.sewa-form-redesain .form-pesan-header h2 {
+  margin: 0;
+  color: var(--sd-navy);
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.sewa-form-redesain .form-pesan-close {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--sd-label);
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.sewa-form-redesain .form-pesan-close:hover {
+  background: var(--sd-purple-soft);
+  color: var(--sd-purple-dark);
+}
+
+/* Teks pesan boleh diseleksi dan disalin manual. */
+.sewa-form-redesain .form-pesan-intro,
+.sewa-form-redesain .form-pesan-list {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.sewa-form-redesain .form-pesan-intro {
+  margin: 18px 22px 0;
+  color: var(--sd-ink);
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.sewa-form-redesain .form-pesan-list {
+  max-height: 320px;
+  margin: 12px 22px 0;
+  padding: 10px 14px 10px 32px;
+  overflow: auto;
+  border: 1px solid var(--sd-border);
+  border-radius: 10px;
+  background: var(--sd-soft);
+  color: var(--sd-navy);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.8;
+}
+
+.sewa-form-redesain .form-pesan-list:empty {
+  display: none;
+}
+
+.sewa-form-redesain .form-pesan-status {
+  min-height: 18px;
+  margin: 10px 22px 0;
+  color: var(--sd-purple-dark);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.sewa-form-redesain .form-pesan-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px 18px;
+}
+
+@media (max-width: 480px) {
+  .sewa-form-redesain .form-pesan-footer .btn {
+    flex: 1 1 100%;
+  }
+}

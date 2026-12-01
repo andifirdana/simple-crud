@@ -27975,6 +27975,73 @@ app.get(
             ON TRUE
 
           /*
+           * Tidak ikut dihitung sebagai pendapatan:
+           * - status pengadaan Pipeline, Submit Penawaran, Negosiasi
+           * - status pengadaan "-" atau kosong, KECUALI termin sudah
+           *   ada pembayaran (Sudah Dibayar / Proses). Status pembayaran
+           *   dicek lebih dulu; yang diabaikan hanya termin Belum Dibayar
+           *   (dan kontrak tanpa termin) dengan pengadaan kosong/"-".
+           * - status final proyek Hold atau Cancel (termasuk Batal)
+           * Normalisasi sama dengan Dashboard dan pendapatan.js
+           * (huruf kecil, spasi dirapikan).
+           */
+          WHERE NOT EXISTS (
+            SELECT 1
+            FROM (
+              SELECT LOWER(
+                BTRIM(
+                  REGEXP_REPLACE(
+                    COALESCE(pk.status_pengadaan, ''),
+                    '\\s+',
+                    ' ',
+                    'g'
+                  )
+                )
+              ) AS status
+            ) status_pengadaan_normal
+            WHERE status LIKE '%pipeline%'
+               OR status LIKE '%submit penawaran%'
+               OR status LIKE '%negosiasi%'
+               OR (
+                 status IN ('', '-')
+                 AND NOT (
+                   t.id IS NOT NULL
+                   AND EXISTS (
+                     SELECT 1
+                     FROM (
+                       SELECT LOWER(
+                         BTRIM(
+                           REGEXP_REPLACE(
+                             COALESCE(t.status_pembayaran, ''),
+                             '\\s+',
+                             ' ',
+                             'g'
+                           )
+                         )
+                       ) AS bayar
+                     ) status_pembayaran_normal
+                     -- Sama dengan getStatusPembayaranPendapatan():
+                     -- Sudah Dibayar, Proses, atau data lama tanpa
+                     -- status yang sudah punya tanggal bayar.
+                     WHERE bayar IN ('dibayar', 'sudah dibayar', 'lunas', 'paid', 'processing')
+                        OR bayar LIKE '%proses%'
+                        OR (
+                          bayar NOT IN ('belum dibayar', 'belum bayar', 'unpaid')
+                          AND t.tanggal_bayar IS NOT NULL
+                        )
+                   )
+                 )
+               )
+          )
+          AND LOWER(BTRIM(COALESCE(p.status_final, ''))) NOT IN (
+            'hold',
+            'cancel',
+            'canceled',
+            'cancelled',
+            'batal'
+          )
+
+          /*
            * Tidak menggunakan WHERE status pembayaran.
            *
            * Semua status dikirim:
@@ -31955,23 +32022,36 @@ async function tentukanPartnerProyekSewa(
 // Perbandingan mengabaikan spasi di tepi dan huruf besar/kecil.
 const kunciNoReqKlien = nomor => String(nomor ?? "").trim().toLowerCase();
 
+// Mengembalikan SEMUA No Req Klien yang dipakai lebih dari satu order
+// (beserta jumlah pemakaiannya) agar pengguna bisa memperbaiki sekaligus.
 function duplikatNoReqKlien(produk) {
-  const dilihat = new Set();
+  const hitung = new Map();
   for (const item of produk) {
     if (!Array.isArray(item?.orders)) continue;
     for (const order of item.orders) {
       const nomor = String(order?.no_req_klien ?? "").trim();
       if (!nomor) continue;
       const key = kunciNoReqKlien(nomor);
-      if (dilihat.has(key)) return nomor;
-      dilihat.add(key);
+      const entri = hitung.get(key);
+      if (entri) entri.jumlah += 1;
+      else hitung.set(key, { nomor, jumlah: 1 });
     }
   }
-  return null;
+  const duplikat = [...hitung.values()].filter(entri => entri.jumlah > 1);
+  return duplikat.length ? duplikat : null;
 }
 
-function pesanDuplikatNoReqKlien(nomor) {
-  return `No Req Klien ${nomor} dipakai lebih dari satu order. No Req Klien harus unik di semua produk dan order.`;
+const MAKS_DAFTAR_NO_REQ = 100;
+
+function daftarNoReqTeks(baris) {
+  const tampil = baris.slice(0, MAKS_DAFTAR_NO_REQ).map(teks => `- ${teks}`);
+  if (baris.length > MAKS_DAFTAR_NO_REQ) tampil.push(`- ...dan ${baris.length - MAKS_DAFTAR_NO_REQ} nomor lainnya`);
+  return tampil.join("\n");
+}
+
+function pesanDuplikatNoReqKlien(duplikat) {
+  return `No Req Klien harus unik di semua produk dan order. ${duplikat.length} nomor dipakai lebih dari satu order:\n` +
+    daftarNoReqTeks(duplikat.map(({ nomor, jumlah }) => `${nomor} (${jumlah} order)`));
 }
 
 // Harus dipanggil di dalam transaksi: advisory lock menahan simpan lain
@@ -31995,16 +32075,23 @@ async function noReqKlienDipakaiProyekLain(client, produk, proyekSewaId = null) 
     WHERE LOWER(BTRIM(o.no_req_klien)) = ANY($1::text[])
       AND ($2::bigint IS NULL OR ps.id <> $2::bigint)
     ORDER BY o.id
-    LIMIT 1
     `,
     [daftar, proyekSewaId]
   );
-  return rows[0] || null;
+  // Kelompokkan per nomor agar semua bentrok tampil sekaligus.
+  const perNomor = new Map();
+  for (const row of rows) {
+    const key = kunciNoReqKlien(row.nomor);
+    if (!perNomor.has(key)) perNomor.set(key, { nomor: row.nomor, proyek: new Set() });
+    perNomor.get(key).proyek.add(String(row.nomor_pr ?? "").trim() || "lain");
+  }
+  const konflik = [...perNomor.values()].map(({ nomor, proyek }) => ({ nomor, proyek: [...proyek] }));
+  return konflik.length ? konflik : null;
 }
 
 function pesanNoReqProyekLain(konflik) {
-  const proyek = String(konflik.nomor_pr ?? "").trim();
-  return `No Req Klien ${konflik.nomor} sudah dipakai di proyek sewa ${proyek || "lain"}. No Req Klien harus unik di seluruh proyek sewa.`;
+  return `No Req Klien harus unik di seluruh proyek sewa. ${konflik.length} nomor sudah dipakai di proyek sewa lain:\n` +
+    daftarNoReqTeks(konflik.map(({ nomor, proyek }) => `${nomor} (proyek sewa ${proyek.join(", ")})`));
 }
 
 app.post(
@@ -33445,7 +33532,11 @@ app.get(
                           mc.nama_cabang,
 
                           'quantity',
-                          pso.quantity
+                          pso.quantity,
+
+                          -- Dipakai filter Tahun & status DO di daftar.
+                          'tanggal_do',
+                          TO_CHAR(pso.tanggal_do::date, 'YYYY-MM-DD')
                         )
                         ORDER BY pso.id
                       ),

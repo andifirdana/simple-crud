@@ -6,7 +6,7 @@
   <title>Proyeksi Pendapatan - Bisboard</title>
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/proyeksi-pendapatan.css">
-  <link rel="stylesheet" href="/pendapatan2.css?v=redesign-2">
+  <link rel="stylesheet" href="/pendapatan2.css?v=belum-tercatat-4">
 </head>
 <body class="projection-body" data-pendapatan-bulanan>
   <div id="sidebarContainer"></div>
@@ -35,11 +35,11 @@
       </div>
       <div class="p2-card">
         <span class="p2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"/><path d="M9 10h6M9 14h6M9 18h3"/></svg></span>
-        <div class="p2-card-text"><dt>Total Belum Ditagih</dt><dd id="totalBelumDibayar">—</dd></div>
+        <div class="p2-card-text"><dt>Total Belum Dibayar</dt><dd id="totalBelumDibayar">—</dd></div>
       </div>
-      <div class="p2-card">
+      <div class="p2-card p2-card-action" id="cardBelumTercatat">
         <span class="p2-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
-        <div class="p2-card-text"><dt>Total Belum Tercatat</dt><dd id="totalBelumTercatat">—</dd></div>
+        <div class="p2-card-text"><dt>Total Belum Tercatat</dt><dd><button type="button" class="p2-value-link" id="totalBelumTercatat" title="Lihat proyek belum tercatat" aria-haspopup="dialog" aria-controls="pendapatanBelumTercatat">—</button></dd></div>
       </div>
     </dl>
 
@@ -164,6 +164,35 @@
       </footer>
     </dialog>
 
+    <dialog class="projection-dialog projection-detail" id="pendapatanBelumTercatat" aria-labelledby="belumTercatatTitle" aria-describedby="belumTercatatContext">
+      <header>
+        <div>
+          <h2 id="belumTercatatTitle">Proyek Belum Tercatat</h2>
+          <p id="belumTercatatContext"></p>
+        </div>
+        <strong id="belumTercatatTotal"></strong>
+      </header>
+      <div class="projection-scroll" id="belumTercatatTable" role="region" aria-label="Daftar proyek belum tercatat" tabindex="0">
+        <table class="pendapatan2-detail-table belum-tercatat-table">
+          <thead><tr>
+            <th scope="col">No</th>
+            <th scope="col">Proyek</th>
+            <th scope="col">Jenis Proyek</th>
+            <th scope="col" class="amount">Nilai Kontrak</th>
+            <th scope="col" class="amount">Termin Tercatat</th>
+            <th scope="col" class="amount">Belum Tercatat</th>
+          </tr></thead>
+          <tbody id="belumTercatatRows"></tbody>
+          <tfoot id="belumTercatatFoot"></tfoot>
+        </table>
+      </div>
+      <footer class="projection-detail-actions">
+        <form method="dialog">
+          <button type="submit" class="projection-edit" autofocus>Tutup</button>
+        </form>
+      </footer>
+    </dialog>
+
     <dialog class="projection-dialog projection-detail" id="pendapatanTambahDetail" aria-labelledby="pendapatanTambahTitle" aria-describedby="pendapatanTambahProyek">
       <header>
         <div>
@@ -214,6 +243,6 @@
 
   <script src="/layout.js"></script>
   <script src="/sidebar.js"></script>
-  <script src="/pendapatan.js?v=p2-ringkasan-3"></script>
+  <script src="/pendapatan.js?v=belum-tercatat-4"></script>
 </body>
 </html>

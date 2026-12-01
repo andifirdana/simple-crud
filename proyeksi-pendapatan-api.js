@@ -67,13 +67,9 @@ function buatLaporan(termin, filter, penyesuaian) {
     jadwal.push({ item, tahun, bulan: Number(tanggal[2]) - 1, jenisProyek, jenisKey, subJenis, subJenisKey });
   }
 
-  const tahunTersedia = [...new Set([tahunKini, ...tahunData])].sort((a, b) => b - a);
-  const tahunDefault = tahunData.has(tahunKini) || tahunData.size === 0 ? tahunKini : Math.max(...tahunData);
+  const tahunDefault = tahunKini + 1;
   const tahun = filter.tahun || tahunDefault;
-  if (!tahunTersedia.includes(tahun)) {
-    tahunTersedia.push(tahun);
-    tahunTersedia.sort((a, b) => b - a);
-  }
+  const tahunTersedia = [...new Set([tahunKini, tahunDefault, tahun, ...tahunData])].sort((a, b) => b - a);
 
   // Pilihan sub jenis mengikuti tahun dan Jenis Proyek yang dipilih.
   const subJenisTersedia = new Map();
@@ -177,9 +173,8 @@ function buatLaporan(termin, filter, penyesuaian) {
 // PENGATURAN PROYEKSI (nama proyeksi, % kenaikan, hold)
 // Satu pengaturan bersama per proyek per tahun. Perubahan terakhir dari
 // siapa pun yang berlaku; pengubah terakhir dan waktunya dicatat.
-// Tabel dibuat otomatis saat pertama kali dipakai. Isi tabel lama per
-// pengguna (proyeksi_pendapatan_pengaturan) dipindahkan sekali: untuk setiap
-// proyek/tahun diambil versi yang paling akhir diubah.
+// Tabel dibuat otomatis saat pertama kali dipakai dan diisi dari tabel
+// penyesuaian bersama, atau dari pengaturan per pengguna versi terbaru.
 // ======================================================
 
 const MAKS_PERUBAHAN = 5000;
@@ -190,11 +185,11 @@ function siapkanTabel(pool) {
     const db = await pool.connect();
     try {
       await db.query("BEGIN");
-      await db.query("SELECT pg_advisory_xact_lock(hashtext('proyeksi_pendapatan_penyesuaian'))");
-      const ada = await db.query("SELECT to_regclass('public.proyeksi_pendapatan_penyesuaian') IS NOT NULL AS ada");
+      await db.query("SELECT pg_advisory_xact_lock(hashtext('proyeksi_pendapatan'))");
+      const ada = await db.query("SELECT to_regclass('public.proyeksi_pendapatan') IS NOT NULL AS ada");
       if (!ada.rows[0].ada) {
         await db.query(`
-          CREATE TABLE public.proyeksi_pendapatan_penyesuaian (
+          CREATE TABLE public.proyeksi_pendapatan (
             id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
             tahun integer NOT NULL CHECK (tahun BETWEEN 1000 AND 9999),
             proyek_id bigint NOT NULL,
@@ -208,10 +203,22 @@ function siapkanTabel(pool) {
             UNIQUE (tahun, proyek_id)
           )
         `);
-        const lama = await db.query("SELECT to_regclass('public.proyeksi_pendapatan_pengaturan') IS NOT NULL AS ada");
-        if (lama.rows[0].ada) {
+        const lama = await db.query(`
+          SELECT to_regclass('public.proyeksi_pendapatan_penyesuaian') IS NOT NULL AS bersama,
+                 to_regclass('public.proyeksi_pendapatan_pengaturan') IS NOT NULL AS per_pengguna
+        `);
+        if (lama.rows[0].bersama) {
           await db.query(`
-            INSERT INTO public.proyeksi_pendapatan_penyesuaian
+            INSERT INTO public.proyeksi_pendapatan
+              (tahun, proyek_id, nama_proyek_proyeksi, persentase_kenaikan, hold,
+               diubah_oleh_id, diubah_oleh_nama, created_at, updated_at)
+            SELECT tahun, proyek_id, nama_proyek_proyeksi, persentase_kenaikan, hold,
+                   diubah_oleh_id, diubah_oleh_nama, created_at, updated_at
+              FROM public.proyeksi_pendapatan_penyesuaian
+          `);
+        } else if (lama.rows[0].per_pengguna) {
+          await db.query(`
+            INSERT INTO public.proyeksi_pendapatan
               (tahun, proyek_id, nama_proyek_proyeksi, persentase_kenaikan, hold, diubah_oleh_id, created_at, updated_at)
             SELECT DISTINCT ON (tahun, proyek_id)
                    tahun, proyek_id, nama_proyek_proyeksi, persentase_kenaikan, hold, pengguna_id, created_at, updated_at
@@ -258,7 +265,7 @@ async function petaPengaturan(pool) {
   await siapkanTabel(pool);
   const { rows } = await pool.query(
     `SELECT tahun, proyek_id, nama_proyek_proyeksi, persentase_kenaikan, hold, diubah_oleh_nama, updated_at
-       FROM public.proyeksi_pendapatan_penyesuaian`
+       FROM public.proyeksi_pendapatan`
   );
   return new Map(rows.map(row => [`${row.tahun}:${row.proyek_id}`, barisPengaturan(row)]));
 }
@@ -266,7 +273,7 @@ async function petaPengaturan(pool) {
 async function daftarPengaturan(db, tahun, proyekIds = null) {
   const { rows } = await db.query(
     `SELECT proyek_id, nama_proyek_proyeksi, persentase_kenaikan, hold, diubah_oleh_nama, updated_at
-       FROM public.proyeksi_pendapatan_penyesuaian
+       FROM public.proyeksi_pendapatan
       WHERE tahun = $1 AND ($2::bigint[] IS NULL OR proyek_id = ANY($2::bigint[]))
       ORDER BY proyek_id`,
     [tahun, proyekIds]
@@ -288,7 +295,7 @@ async function simpanPerubahan(pool, user, tahun, perubahan) {
       const hold = ubah.hold ?? null;
       // Hanya field yang dikirim yang diperbarui; field lain tetap versi terakhir di database.
       await db.query(
-        `INSERT INTO public.proyeksi_pendapatan_penyesuaian AS t
+        `INSERT INTO public.proyeksi_pendapatan AS t
            (tahun, proyek_id, nama_proyek_proyeksi, persentase_kenaikan, hold, diubah_oleh_id, diubah_oleh_nama)
          VALUES ($1, $2, COALESCE($3::text, ''), COALESCE($4::double precision, 0), COALESCE($5::boolean, false), $6, $7)
          ON CONFLICT (tahun, proyek_id) DO UPDATE SET
@@ -301,13 +308,6 @@ async function simpanPerubahan(pool, user, tahun, perubahan) {
         [tahun, id, nama, persen, hold, penggunaId, namaPengguna]
       );
     }
-    // Baris yang kembali ke nilai bawaan tidak perlu disimpan.
-    await db.query(
-      `DELETE FROM public.proyeksi_pendapatan_penyesuaian
-        WHERE tahun = $1 AND proyek_id = ANY($2::bigint[])
-          AND nama_proyek_proyeksi = '' AND persentase_kenaikan = 0 AND hold = false`,
-      [tahun, ids]
-    );
     const hasil = await daftarPengaturan(db, tahun, ids);
     await db.query("COMMIT");
     return hasil;

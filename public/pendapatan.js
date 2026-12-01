@@ -369,9 +369,9 @@ function statusSudahDibayar(item) {
 
 }
 
+// Status dipakai bersama oleh kartu ringkasan, tabel, filter, dan Excel.
 function getStatusPembayaranPendapatan(
-  item,
-  untukRingkasan = false
+  item
 ) {
 
   const status =
@@ -379,23 +379,20 @@ function getStatusPembayaranPendapatan(
       item
     );
 
-  // Di kartu ringkasan, tanggal bayar mengungguli tanggal tagihan dan status belum bayar.
   if (
     [
       "dibayar",
       "sudah dibayar",
       "lunas",
       "paid"
-    ].includes(status) ||
-    (untukRingkasan && item?.tanggal_bayar)
+    ].includes(status)
   ) {
     return "Sudah Dibayar";
   }
 
   if (
     status.includes("proses") ||
-    status === "processing" ||
-    (untukRingkasan && (item?.tanggal_tagihan || item?.tanggal_jatuh_tempo))
+    status === "processing"
   ) {
     return "Proses";
   }
@@ -410,8 +407,9 @@ function getStatusPembayaranPendapatan(
     return "Belum Dibayar";
   }
 
+  // Data lama tanpa status: dianggap lunas bila sudah ada tanggal bayar.
   if (item?.tanggal_bayar) return "Sudah Dibayar";
-  return untukRingkasan ? "" : "Belum Dibayar";
+  return "Belum Dibayar";
 
 }
 function pendapatanDiakui(item) {
@@ -1557,39 +1555,130 @@ function applyPendapatanFilter(
 // SUMMARY
 // ======================================================
 
+// Rincian per kontrak untuk kartu Total Belum Tercatat (diisi updatePendapatanSummary).
+let rincianBelumTercatat = [];
+
 function updatePendapatanSummary(data) {
   const kontrakDihitung = new Set();
+  const perKontrak = new Map();
   let nilaiKontrak = 0;
   let sudahDibayar = 0;
   let proses = 0;
-  let belumDitagih = 0;
+  let belumDibayar = 0;
 
   for (const item of data) {
     const kontrak = getKunciKontrakPendapatan(item);
     if (!kontrakDihitung.has(kontrak)) {
       kontrakDihitung.add(kontrak);
-      nilaiKontrak += Number(getNilaiKontrakPendapatan(item)) || 0;
+      const nilai = Number(getNilaiKontrakPendapatan(item)) || 0;
+      nilaiKontrak += nilai;
+      perKontrak.set(kontrak, { item, nilaiKontrak: nilai, tercatat: 0 });
     }
 
     if (item.kontrak_tanpa_termin || isOrderSewaTanpaTermin(item)) continue;
 
+    // Kartu ringkasan mengikuti status pembayaran termin, sama seperti tabel dan filter.
     const nilai = getNilaiPendapatan(item);
-    switch (getStatusPembayaranPendapatan(item, true)) {
+    perKontrak.get(kontrak).tercatat += nilai;
+    switch (getStatusPembayaranPendapatan(item)) {
       case "Sudah Dibayar": sudahDibayar += nilai; break;
       case "Proses": proses += nilai; break;
-      case "Belum Dibayar": belumDitagih += nilai; break;
+      case "Belum Dibayar": belumDibayar += nilai; break;
     }
   }
 
   const pendapatan = sudahDibayar + proses;
-  const belumTercatat = nilaiKontrak - (pendapatan + belumDitagih);
+  const belumTercatat = nilaiKontrak - (pendapatan + belumDibayar);
 
   if (totalPendapatan) totalPendapatan.textContent = formatRupiah(pendapatan);
   if (totalSudahDibayar) totalSudahDibayar.textContent = formatRupiah(sudahDibayar);
   if (totalProses) totalProses.textContent = formatRupiah(proses);
-  if (totalBelumDibayar) totalBelumDibayar.textContent = formatRupiah(belumDitagih);
+  if (totalBelumDibayar) totalBelumDibayar.textContent = formatRupiah(belumDibayar);
   if (totalBelumTercatat) totalBelumTercatat.textContent = formatRupiah(belumTercatat);
+
+  // Belum Tercatat per kontrak = Nilai Kontrak - termin yang sudah dibuat (semua status).
+  // Jumlah seluruh baris sama dengan nilai kartu.
+  rincianBelumTercatat = [...perKontrak.values()]
+    .map(row => ({ ...row, belum: row.nilaiKontrak - row.tercatat }))
+    .filter(row => Math.abs(row.belum) >= 0.005)
+    .sort((a, b) => b.belum - a.belum);
+
+  if (document.getElementById("pendapatanBelumTercatat")?.open) renderBelumTercatat();
 }
+
+// ======================================================
+// LISTING PROYEK BELUM TERCATAT
+// ======================================================
+
+function renderBelumTercatat() {
+  const tbody = document.getElementById("belumTercatatRows");
+  const foot = document.getElementById("belumTercatatFoot");
+  if (!tbody || !foot) return;
+
+  const jumlahkan = kolom => rincianBelumTercatat.reduce((total, row) => total + row[kolom], 0);
+  const total = jumlahkan("belum");
+
+  document.getElementById("belumTercatatTotal").textContent = formatRupiah(total);
+  document.getElementById("belumTercatatContext").textContent =
+    `${rincianBelumTercatat.length} proyek/order sesuai filter aktif. Belum Tercatat = Nilai Kontrak − total termin yang sudah dibuat.`;
+
+  tbody.innerHTML = rincianBelumTercatat.map((row, index) => {
+    const { item } = row;
+    const link = getPendapatanProjectLink(item);
+    let judul;
+    let keterangan;
+    if (isPendapatanSewa(item)) {
+      const order = getKeteranganOrderSewa(item);
+      judul = order.proyek;
+      keterangan = [`No Req Klien ${getNoReqSewa(item)}`, order.order];
+    } else {
+      judul = item.nama_proyek || "—";
+      keterangan = [item.nama_klien || item.perusahaan_klien || ""];
+    }
+    if (row.tercatat === 0) keterangan.push("Belum ada termin");
+    const jenis = [item.jenis_proyek, item.sub_jenis_proyek].filter(Boolean).join(" · ") || "—";
+    const lebih = row.belum < 0;
+    return `<tr>
+      <td data-label="No">${index + 1}</td>
+      <td data-label="Proyek"><div>
+        ${link ? `<a href="${escapeHtml(link)}">${escapeHtml(judul)}</a>` : `<strong>${escapeHtml(judul)}</strong>`}
+        ${keterangan.filter(Boolean).map(teks => `<small>${escapeHtml(teks)}</small>`).join("")}
+      </div></td>
+      <td data-label="Jenis Proyek">${escapeHtml(jenis)}</td>
+      <td data-label="Nilai Kontrak" class="amount">${formatRupiah(row.nilaiKontrak)}</td>
+      <td data-label="Termin Tercatat" class="amount">${formatRupiah(row.tercatat)}</td>
+      <td data-label="Belum Tercatat" class="amount${lebih ? " belum-tercatat-lebih" : ""}">
+        <span>${formatRupiah(row.belum)}${lebih ? "<small>Termin melebihi nilai kontrak</small>" : ""}</span>
+      </td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="6" class="message">Semua nilai kontrak sudah tercatat sebagai termin.</td></tr>`;
+
+  foot.innerHTML = rincianBelumTercatat.length ? `<tr>
+      <th scope="row" colspan="3">Total</th>
+      <td data-label="Nilai Kontrak" class="amount">${formatRupiah(jumlahkan("nilaiKontrak"))}</td>
+      <td data-label="Termin Tercatat" class="amount">${formatRupiah(jumlahkan("tercatat"))}</td>
+      <td data-label="Belum Tercatat" class="amount">${formatRupiah(total)}</td>
+    </tr>` : "";
+}
+
+function bukaBelumTercatat() {
+  const modal = document.getElementById("pendapatanBelumTercatat");
+  if (!modal) return;
+  // Dialog tetap dibuka walau render gagal, agar penyebabnya terlihat.
+  try {
+    renderBelumTercatat();
+  } catch (error) {
+    console.error("ERROR RENDER BELUM TERCATAT:", error);
+    const tbody = document.getElementById("belumTercatatRows");
+    if (tbody) tbody.innerHTML = `<tr><td colspan="6" class="message">Gagal menampilkan listing: ${escapeHtml(error?.message || error)}</td></tr>`;
+  }
+  if (modal.open) return;
+  if (typeof modal.showModal === "function") modal.showModal();
+  else modal.setAttribute("open", "");
+}
+
+// Nilai (tombol) dan seluruh kartu bisa diklik untuk membuka listing proyek.
+document.getElementById("cardBelumTercatat")?.addEventListener("click", bukaBelumTercatat);
 
 // ======================================================
 // GROUP DATA

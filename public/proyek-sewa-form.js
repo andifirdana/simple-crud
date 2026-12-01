@@ -1790,6 +1790,8 @@ function hitungTotalProyek() {
 
   }
 
+  perbaruiRingkasanForm(totalProyek);
+
 }
 
 // =====================================================
@@ -1864,6 +1866,10 @@ function tambahOrder(
     fragment.querySelector(
       ".order-item"
     );
+
+
+  // Order baru yang diketik manual langsung menampilkan field tanggal.
+  tampilkanExtraOrderForm(orderItem, !data);
 
 
   const lokasi =
@@ -2767,6 +2773,10 @@ if (proyekId) {
 
   }
 
+  const breadcrumbHalaman = document.getElementById("breadcrumbHalaman");
+  if (breadcrumbHalaman) breadcrumbHalaman.textContent = "Edit Proyek";
+  document.title = "Edit Proyek Sewa - Bisboard";
+
 
   if (btnSimpan) {
 
@@ -3420,6 +3430,8 @@ form?.addEventListener(
       const produk =
         buildProdukPayload();
 
+      cekDuplikatNoReqForm();
+
 
       if (
         produk.length === 0
@@ -3593,7 +3605,7 @@ if (
       );
 
 
-      alert(
+      tampilkanPesanForm(
         error.message ||
         "Gagal menyimpan Proyek Sewa."
       );
@@ -3794,6 +3806,55 @@ function nomorProdukForm(productItem) {
   return [...productContainer.querySelectorAll(".product-item")].indexOf(productItem) + 1;
 }
 
+// Cek semua No Req Klien yang dipakai lebih dari satu order di form,
+// tandai seluruh inputnya, lalu tampilkan daftarnya sekaligus.
+function cekDuplikatNoReqForm() {
+  productContainer.querySelectorAll(".noReqKlien.is-duplikat").forEach(input => {
+    input.classList.remove("is-duplikat");
+    input.removeAttribute("aria-invalid");
+  });
+
+  const indeks = new Map();
+  productContainer.querySelectorAll(".product-item").forEach(productItem => {
+    const nomorProduk = nomorProdukForm(productItem);
+    [...productItem.querySelectorAll(".order-item")].forEach((orderItem, indexOrder) => {
+      const input = orderItem.querySelector(".noReqKlien");
+      const nomor = String(input?.value ?? "").trim();
+      if (!nomor) return;
+      const kunci = kunciNoReqForm(nomor);
+      if (!indeks.has(kunci)) indeks.set(kunci, { nomor, lokasi: [] });
+      indeks.get(kunci).lokasi.push({ input, label: `Produk ${nomorProduk} Order ${indexOrder + 1}` });
+    });
+  });
+
+  const grup = [...indeks.values()].filter(entri => entri.lokasi.length > 1);
+  if (grup.length === 0) return;
+
+  grup.forEach(entri => entri.lokasi.forEach(({ input }) => {
+    input.classList.add("is-duplikat");
+    input.setAttribute("aria-invalid", "true");
+  }));
+  tampilkanKontrolForm(grup[0].lokasi[1].input);
+  grup[0].lokasi[1].input.focus();
+
+  const maks = 50;
+  const baris = grup.slice(0, maks).map(entri =>
+    `- ${entri.nomor}: ${entri.lokasi.map(item => item.label).join(", ")}`
+  );
+  if (grup.length > maks) baris.push(`- ...dan ${grup.length - maks} nomor lainnya`);
+
+  throw new Error(
+    `No Req Klien harus unik di semua produk dan order. ${grup.length} nomor dipakai lebih dari satu order:\n${baris.join("\n")}`
+  );
+}
+
+productContainer?.addEventListener("input", event => {
+  if (event.target.classList?.contains("is-duplikat")) {
+    event.target.classList.remove("is-duplikat");
+    event.target.removeAttribute("aria-invalid");
+  }
+});
+
 function orderKosongForm(orderItem) {
   return !orderItem.dataset.orderId &&
     !orderItem.querySelector(".lokasiSelect")?.value &&
@@ -3954,7 +4015,11 @@ function terapkanOrderExcelForm(productItem, rencana) {
   // Order awal yang masih kosong diganti oleh baris dari Excel.
   if (rencana.some(item => !item.target)) kosong.forEach(orderItem => orderItem.remove());
 
-  produkDiubah.forEach(item => hitungProduk(item));
+  produkDiubah.forEach(item => {
+    aturPanelProdukForm(item, true);
+    resetPencarianOrderForm(item);
+    hitungProduk(item);
+  });
   updateRujukanKontrak();
   hitungTotalProyek();
 
@@ -4051,4 +4116,298 @@ productContainer?.addEventListener("click", event => {
   const productItem = tombol.closest(".product-item");
   if (!productItem) return;
   siapkanPreviewOrderExcelForm(productItem).input.click();
+});
+
+
+// =====================================================
+// TAMPILAN SEPERTI DETAIL PROYEK SEWA
+// Ringkasan, header produk, lipat/buka panel, menu aksi order,
+// dan pencarian order. Semua hanya mengatur tampilan.
+// =====================================================
+
+function formatJumlahForm(nilai) {
+  return Number(nilai || 0).toLocaleString("id-ID");
+}
+
+function ringkasanProdukForm(productItem) {
+  const subJenis = String(productItem.querySelector(".subJenisProyek")?.value || "").trim();
+  const durasi = angka(productItem.querySelector(".durasiProduk")?.value);
+  return [
+    subJenis && subJenis !== "-" ? subJenis : "—",
+    `${durasi} Bulan`,
+    `${rupiah(getHargaProduk(productItem))} / item / bulan`
+  ].join(" · ");
+}
+
+function perbaruiHeaderProdukForm(productItem) {
+  const select = productItem.querySelector(".produkSelect");
+  const nama = select?.value
+    ? getMasterProduk(select.value)?.item_produk || select.selectedOptions[0]?.textContent.trim()
+    : "";
+  const elNama = productItem.querySelector(".product-panel-name");
+  if (elNama) elNama.textContent = nama || "Produk baru";
+  const elMeta = productItem.querySelector(".product-panel-meta");
+  if (elMeta) elMeta.textContent = ringkasanProdukForm(productItem);
+  const elJumlah = productItem.querySelector(".product-panel-count");
+  if (elJumlah) elJumlah.textContent = `${formatJumlahForm(productItem.querySelectorAll(".order-item").length)} order`;
+}
+
+function perbaruiRingkasanForm(totalProyek) {
+  const products = [...productContainer.querySelectorAll(".product-item")];
+  let jumlahOrder = 0;
+  let totalQuantity = 0;
+  products.forEach(productItem => {
+    perbaruiHeaderProdukForm(productItem);
+    productItem.querySelectorAll(".order-item").forEach(orderItem => {
+      jumlahOrder++;
+      totalQuantity += angka(orderItem.querySelector(".quantityOrder")?.value);
+    });
+  });
+  const isi = (id, teks) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = teks;
+  };
+  isi("summaryJumlahProduk", formatJumlahForm(products.length));
+  isi("summaryJumlahOrder", formatJumlahForm(jumlahOrder));
+  isi("summaryTotalQuantity", formatJumlahForm(totalQuantity));
+  isi("footerTotalProyek", rupiah(totalProyek));
+}
+
+function aturPanelProdukForm(productItem, buka) {
+  const toggle = productItem?.querySelector("[data-toggle-product]");
+  const body = productItem?.querySelector(".product-panel-body");
+  if (!toggle || !body) return;
+  toggle.setAttribute("aria-expanded", String(buka));
+  body.hidden = !buka;
+  productItem.classList.toggle("is-collapsed", !buka);
+}
+
+function tampilkanExtraOrderForm(orderItem, tampil = true) {
+  const extra = orderItem?.querySelector(".order-extra");
+  if (!extra) return;
+  extra.hidden = !tampil;
+  const tombol = orderItem.querySelector("[data-toggle-order-extra]");
+  if (tombol) tombol.textContent = tampil ? "Sembunyikan detail" : "Detail order";
+}
+
+// Buka panel produk, baris order, dan detail order yang memuat elemen ini.
+function tampilkanKontrolForm(el) {
+  const productItem = el?.closest(".product-item");
+  if (productItem) aturPanelProdukForm(productItem, true);
+  const orderItem = el?.closest(".order-item");
+  if (orderItem) {
+    orderItem.hidden = false;
+    if (el.closest(".order-extra")) tampilkanExtraOrderForm(orderItem, true);
+  }
+}
+
+function teksPencarianOrderForm(orderItem) {
+  const noReq = orderItem.querySelector(".noReqKlien")?.value || "";
+  const lokasi = orderItem.querySelector(".order-lokasi .sewa-search-input")?.value ||
+    orderItem.querySelector(".lokasiSelect")?.selectedOptions[0]?.textContent || "";
+  return `${noReq} ${lokasi}`.toLocaleLowerCase("id-ID");
+}
+
+function filterOrderForm(productItem) {
+  const keyword = (productItem.querySelector(".order-search-input")?.value || "").trim().toLocaleLowerCase("id-ID");
+  let tampil = 0;
+  const orders = productItem.querySelectorAll(".order-item");
+  orders.forEach(orderItem => {
+    const cocok = !keyword || teksPencarianOrderForm(orderItem).includes(keyword);
+    orderItem.hidden = !cocok;
+    if (cocok) tampil++;
+  });
+  const kosong = productItem.querySelector(".order-empty-search");
+  if (kosong) kosong.hidden = !keyword || tampil > 0 || orders.length === 0;
+}
+
+function resetPencarianOrderForm(productItem) {
+  const input = productItem?.querySelector(".order-search-input");
+  if (!input?.value) return;
+  input.value = "";
+  filterOrderForm(productItem);
+}
+
+function tutupMenuAksiForm(kecuali) {
+  document.querySelectorAll(".row-menu-list:not([hidden])").forEach(list => {
+    if (list === kecuali) return;
+    list.hidden = true;
+    list.closest(".row-menu")?.querySelector(".row-menu-toggle")?.setAttribute("aria-expanded", "false");
+  });
+}
+
+function bukaMenuAksiForm(toggle) {
+  const list = toggle.parentElement.querySelector(".row-menu-list");
+  if (!list) return;
+  const buka = list.hidden;
+  tutupMenuAksiForm(list);
+  list.hidden = !buka;
+  toggle.setAttribute("aria-expanded", String(buka));
+  if (!buka) return;
+  // Posisi fixed agar menu tidak terpotong area scroll tabel.
+  const rect = toggle.getBoundingClientRect();
+  const tinggi = list.offsetHeight;
+  const lebar = list.offsetWidth;
+  const atas = rect.bottom + 6 + tinggi > window.innerHeight ? rect.top - tinggi - 6 : rect.bottom + 6;
+  list.style.top = `${Math.max(8, atas)}px`;
+  list.style.left = `${Math.max(8, Math.min(rect.right - lebar, window.innerWidth - lebar - 8))}px`;
+  list.querySelector(".row-menu-item")?.focus({ preventScroll: true });
+}
+
+productContainer?.addEventListener("click", event => {
+  const togglePanel = event.target.closest("[data-toggle-product]");
+  if (togglePanel) {
+    aturPanelProdukForm(togglePanel.closest(".product-item"), togglePanel.getAttribute("aria-expanded") !== "true");
+    return;
+  }
+
+  const toggleExtra = event.target.closest("[data-toggle-order-extra]");
+  if (toggleExtra) {
+    const orderItem = toggleExtra.closest(".order-item");
+    const tampil = Boolean(orderItem?.querySelector(".order-extra")?.hidden);
+    tampilkanExtraOrderForm(orderItem, tampil);
+    if (tampil) orderItem.querySelector(".order-extra input:not([readonly])")?.focus();
+    return;
+  }
+
+  // Order baru tidak boleh tersembunyi oleh pencarian yang sedang aktif.
+  if (event.target.closest(".btnTambahOrder")) {
+    resetPencarianOrderForm(event.target.closest(".product-item"));
+  }
+});
+
+productContainer?.addEventListener("input", event => {
+  if (event.target.matches(".order-search-input")) {
+    filterOrderForm(event.target.closest(".product-item"));
+  }
+});
+
+document.addEventListener("click", event => {
+  const toggle = event.target.closest(".row-menu-toggle");
+  if (toggle) {
+    bukaMenuAksiForm(toggle);
+    return;
+  }
+  tutupMenuAksiForm();
+});
+
+document.addEventListener("keydown", event => {
+  const terbuka = document.querySelector(".row-menu-list:not([hidden])");
+  if (event.key === "Escape" && terbuka) {
+    const toggle = terbuka.closest(".row-menu")?.querySelector(".row-menu-toggle");
+    tutupMenuAksiForm();
+    toggle?.focus();
+    return;
+  }
+  const list = event.target.closest?.(".row-menu-list");
+  if (!list || !["ArrowDown", "ArrowUp"].includes(event.key)) return;
+  event.preventDefault();
+  const items = [...list.querySelectorAll(".row-menu-item")];
+  const index = items.indexOf(document.activeElement);
+  items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+});
+
+// Menu fixed tidak ikut bergeser saat halaman digulir: tutup saja.
+window.addEventListener("scroll", () => tutupMenuAksiForm(), true);
+window.addEventListener("resize", () => tutupMenuAksiForm());
+
+// Validasi bawaan browser tidak bisa memfokuskan field di panel yang dilipat.
+document.getElementById("proyekSewaForm")?.addEventListener("invalid", event => {
+  tampilkanKontrolForm(event.target);
+}, true);
+
+
+// =====================================================
+// DIALOG PESAN GAGAL SIMPAN (TEKS BISA DISALIN)
+// Baris "- ..." pada pesan ditampilkan sebagai daftar. Tombol
+// "Salin No Req" menyalin nomornya saja, satu per baris.
+// =====================================================
+
+let pesanFormTerakhir = "";
+
+function nomorDariBarisPesan(baris) {
+  // "- REQ-1: Produk 1 Order 1, ..." / "- R2 (proyek sewa PR-B)" → "REQ-1" / "R2"
+  if (/^\.\.\.dan \d+ nomor lainnya$/.test(baris)) return "";
+  return baris.replace(/(?::\s.*| \((?:\d+ order|proyek sewa .*)\))$/, "").trim();
+}
+
+function tampilkanPesanForm(pesan) {
+  const dialog = document.getElementById("dialogPesanForm");
+  if (!dialog || typeof dialog.showModal !== "function") {
+    alert(pesan);
+    return;
+  }
+  pesanFormTerakhir = String(pesan);
+  const baris = pesanFormTerakhir.split("\n");
+  const daftar = baris.filter(teks => teks.startsWith("- ")).map(teks => teks.slice(2));
+  const intro = baris.filter(teks => !teks.startsWith("- ")).join("\n");
+
+  document.getElementById("dialogPesanFormIntro").textContent = intro;
+  document.getElementById("dialogPesanFormList").replaceChildren(...daftar.map(teks => {
+    const li = document.createElement("li");
+    li.textContent = teks;
+    return li;
+  }));
+  document.getElementById("dialogPesanFormStatus").textContent = "";
+
+  const nomor = /No Req Klien/i.test(intro) ? daftar.map(nomorDariBarisPesan).filter(Boolean) : [];
+  const tombolNoReq = document.getElementById("btnSalinNoReq");
+  tombolNoReq.hidden = nomor.length === 0;
+  tombolNoReq.dataset.salin = nomor.join("\n");
+
+  if (!dialog.open) dialog.showModal();
+  dialog.querySelector(".btn-primary")?.focus();
+}
+
+async function salinTeksForm(teks) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      // Batasi waktu tunggu agar tombol tidak diam tanpa umpan balik.
+      await Promise.race([
+        navigator.clipboard.writeText(teks),
+        new Promise((_, tolak) => setTimeout(() => tolak(new Error("timeout")), 1500))
+      ]);
+      return true;
+    }
+  } catch {
+    // lanjut ke cara cadangan
+  }
+  // Cadangan untuk http biasa (bukan localhost/https).
+  const area = document.createElement("textarea");
+  area.value = teks;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.getElementById("dialogPesanForm").append(area);
+  area.select();
+  let berhasil = false;
+  try {
+    berhasil = document.execCommand("copy");
+  } catch {
+    berhasil = false;
+  }
+  area.remove();
+  return berhasil;
+}
+
+async function salinDariDialogForm(teks, label) {
+  const status = document.getElementById("dialogPesanFormStatus");
+  const berhasil = await salinTeksForm(teks);
+  status.textContent = berhasil
+    ? `${label} disalin.`
+    : "Gagal menyalin otomatis. Blok teks di atas lalu tekan Cmd/Ctrl + C.";
+}
+
+document.getElementById("btnSalinPesan")?.addEventListener("click", () => {
+  salinDariDialogForm(pesanFormTerakhir, "Pesan");
+});
+
+document.getElementById("btnSalinNoReq")?.addEventListener("click", event => {
+  const teks = event.currentTarget.dataset.salin || "";
+  salinDariDialogForm(teks, `${teks.split("\n").filter(Boolean).length} No Req Klien`);
+});
+
+document.getElementById("dialogPesanForm")?.addEventListener("click", event => {
+  const dialog = event.currentTarget;
+  if (event.target.closest("[data-tutup-pesan]") || event.target === dialog) dialog.close();
 });

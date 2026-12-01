@@ -841,6 +841,18 @@ function navigasiSaranJenisProduk(event) {
 // ISI FILTER TAHUN
 // =====================================================
 
+// Tahun Tanggal DO dari seluruh Order dalam satu PR.
+// Satu PR bisa memiliki DO di beberapa tahun.
+function getTahunDoProyekSewa(item) {
+  return [
+    ...new Set(
+      getOrderProyekSewa(item)
+        .map(order => String(order?.tanggal_do || "").trim().slice(0, 4))
+        .filter(tahun => /^\d{4}$/.test(tahun))
+    )
+  ];
+}
+
 function isiFilterTahun() {
   if (!filterTahun) {
     return;
@@ -849,36 +861,10 @@ function isiFilterTahun() {
   const nilaiSebelumnya =
     filterTahun.value;
 
+  // Pilihan tahun diambil dari Tanggal DO order.
   const tahun = [
     ...new Set(
-      semuaProyekSewa
-        .flatMap(
-          item => {
-            const hasil = [];
-
-            [
-              item.tanggal_mulai,
-              item.tanggal_akhir,
-              item.created_at
-            ].forEach(
-              value => {
-                if (value) {
-                  hasil.push(
-                    String(value)
-                      .slice(0, 4)
-                  );
-                }
-              }
-            );
-
-            return hasil;
-          }
-        )
-        .filter(
-          value =>
-            /^\d{4}$/
-              .test(value)
-        )
+      semuaProyekSewa.flatMap(getTahunDoProyekSewa)
     )
   ].sort(
     (a, b) =>
@@ -1030,26 +1016,11 @@ function applyFilter() {
             nama => kunciSubJenis(nama) === subJenisDipilih
           );
 
-        let cocokTahun = true;
-
-        if (tahun) {
-          const daftarTahun = [
-            item.tanggal_mulai,
-            item.tanggal_akhir,
-            item.created_at
-          ]
-            .filter(Boolean)
-            .map(
-              value =>
-                String(value)
-                  .slice(0, 4)
-            );
-
-          cocokTahun =
-            daftarTahun.includes(
-              tahun
-            );
-        }
+        // Filter Tahun berdasarkan Tanggal DO: PR tampil jika
+        // minimal satu Order memiliki Tanggal DO di tahun tersebut.
+        const cocokTahun =
+          !tahun ||
+          getTahunDoProyekSewa(item).includes(tahun);
 
         const punyaTanggalDo =
           proyekPunyaTanggalDo(

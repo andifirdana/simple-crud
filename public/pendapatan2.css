@@ -158,6 +158,40 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Kartu yang bisa diklik (Total Belum Tercatat). */
+.pendapatan2-page .p2-summary > .p2-card-action {
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.pendapatan2-page .p2-summary > .p2-card-action:hover {
+  border-color: var(--p2-purple-line);
+  transform: translateY(-1px);
+}
+
+/* Nilai Total Belum Tercatat sendiri adalah tombol pembuka listing proyek. */
+.pendapatan2-page .p2-value-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.pendapatan2-page .p2-value-link:hover { color: var(--p2-purple); text-decoration-style: solid; }
+.pendapatan2-page .p2-value-link:focus-visible {
+  outline: 2px solid var(--p2-purple);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
 .pendapatan2-page .p2-summary > .p2-card-featured {
   border-color: transparent;
   background: linear-gradient(135deg, #4338ca 0%, #5b4fe0 55%, #7b6cf6 100%);
@@ -443,6 +477,21 @@
 }
 
 #pendapatanDetail { --projection-dialog-width: 960px; }
+#pendapatanBelumTercatat { --projection-dialog-width: 1000px; }
+#pendapatanBelumTercatat header { border-bottom: 1px solid var(--projection-border); }
+#pendapatanBelumTercatat .projection-detail-actions { border-top: 1px solid var(--projection-border); }
+#belumTercatatTotal { max-width: 100%; overflow-wrap: anywhere; }
+#belumTercatatTable { max-height: none; min-height: 0; overscroll-behavior: contain; }
+.belum-tercatat-table th:first-child { width: 48px; }
+.belum-tercatat-table th:nth-child(2) { width: 30%; }
+.belum-tercatat-table th:nth-child(3) { width: 15%; }
+.belum-tercatat-table :is(th, td).amount { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
+.belum-tercatat-table td.amount small { white-space: normal; }
+.belum-tercatat-table td small { display: block; margin-top: 2px; color: #64748b; font-size: 12px; }
+.belum-tercatat-table td a { color: var(--p2-navy, #1e1b4b); font-weight: 700; text-decoration: none; }
+.belum-tercatat-table td a:hover { text-decoration: underline; }
+.belum-tercatat-table td.belum-tercatat-lebih { color: #a12830; }
+.belum-tercatat-table tfoot :is(th, td) { background: #f8fafc; font-weight: 800; border-top: 2px solid var(--projection-border); }
 #pendapatanDetail:has(#pendapatanDetailEdit:not([hidden])),
 #pendapatanTambahDetail { --projection-dialog-width: 520px; }
 :is(#pendapatanDetail, #pendapatanTambahDetail) header { border-bottom: 1px solid var(--projection-border); }
@@ -509,6 +558,19 @@
   .pendapatan2-detail-table td::before { content: attr(data-label); color: #506078; font-weight: 600; }
   .pendapatan2-detail-table td > :is(.pendapatan-status, button) { justify-self: start; }
   .pendapatan2-detail-table td:empty { display: none; }
+  .belum-tercatat-table tfoot,
+  .belum-tercatat-table tfoot tr { display: block; }
+  .belum-tercatat-table tfoot tr { padding-block: 6px; background: #f8fafc; }
+  .belum-tercatat-table tfoot :is(th, td) {
+    display: grid;
+    grid-template-columns: minmax(0, 42%) minmax(0, 1fr);
+    gap: 8px;
+    padding: 6px 16px;
+    border: 0;
+    background: none;
+  }
+  .belum-tercatat-table tfoot td::before { content: attr(data-label); color: #506078; font-weight: 600; }
+  .belum-tercatat-table :is(th, td).amount { text-align: left; }
 }
 .pendapatan2-page .pendapatan-status {
   display: inline-block;
