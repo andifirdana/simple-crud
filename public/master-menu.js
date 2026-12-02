@@ -200,7 +200,11 @@
     const semua = new Map(roles.map(r => [normal(r.role), r]));
     dipilih.forEach(r => { if (!semua.has(normal(r))) semua.set(normal(r), { role: r, terkunci: null }); });
     const daftar = [...semua.values()].sort((a, b) => a.role.localeCompare(b.role, "id"));
-    const keterangan = { admin: "Selalu bisa membuka semua menu", legal: "Diatur khusus: hanya menu Kontrak" };
+    const keterangan = {
+      admin: "Selalu bisa membuka semua menu",
+      legal: "Diatur khusus: hanya menu Kontrak",
+      finance: "Diatur khusus: Pendapatan 2 dan Request Invoice"
+    };
 
     el.aksesList.innerHTML = daftar.length
       ? daftar.map(({ role, terkunci }) => terkunci

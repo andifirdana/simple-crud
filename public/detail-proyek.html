@@ -1320,122 +1320,199 @@ and (
   line-height: 1.5;
 }
 
+.termin-panel {
+  --termin-accent: #5145cd;
+  --termin-line: #e3e5ef;
+  container-type: inline-size;
+  min-width: 0;
+  margin-top: 24px;
+  padding: clamp(14px, 2.2vw, 24px);
+  border: 1px solid var(--termin-line);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #faf9ff 0, #fff 160px);
+}
+
+.termin-panel-header,
+.termin-panel-actions,
 .termin-excel-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin: 12px 0;
 }
 
-.termin-excel-status {
-  flex-basis: 100%;
-  color: #475569;
-  line-height: 1.4;
+.termin-panel-header { justify-content: space-between; gap: 14px 20px; }
+.termin-panel-header h3 { margin: 0; color: #171738; font-size: 19px; line-height: 1.25; }
+.termin-panel-header p { margin: 5px 0 0; color: #526079; font-size: 13px; line-height: 1.5; }
+.termin-panel-actions,
+.termin-excel-actions { gap: 8px; }
+.termin-excel-actions { margin: 16px 0 10px; }
+.termin-excel-status { flex-basis: 100%; color: #475569; line-height: 1.4; }
+.termin-excel-status:empty { display: none; }
+.termin-excel-status.is-error { color: #b91c1c; }
+
+.termin-panel .termin-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 7px 12px;
+  border: 1px solid var(--termin-line);
+  border-radius: 9px;
+  background: #fff;
+  color: #334155;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.3;
+  cursor: pointer;
 }
 
-.termin-excel-status:empty {
-  display: none;
-}
-
-.termin-excel-status.is-error {
-  color: #b91c1c;
-}
-
+.termin-panel .termin-button:hover:not(:disabled) { border-color: #b0a8f7; background: #f5f3ff; color: #4338a9; }
+.termin-panel .termin-button.is-primary { border-color: var(--termin-accent); background: var(--termin-accent); color: #fff; }
+.termin-panel .termin-button.is-primary:hover:not(:disabled) { border-color: #4033b1; background: #4033b1; color: #fff; }
+.termin-panel .termin-button.is-danger { color: #a42634; }
+.termin-panel .termin-button.is-danger:hover:not(:disabled) { border-color: #f3c2ca; background: #fff1f3; color: #982132; }
+.termin-panel .termin-button:disabled { opacity: .6; cursor: wait; }
+.termin-panel :is(button, .termin-table-wrap):focus-visible { outline: 2px solid var(--termin-accent); outline-offset: 2px; }
 
 .termin-summary {
   display: grid;
-  grid-template-columns:
-    repeat(4, minmax(0, 1fr));
-  gap: 16px;
-  margin: 24px 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 0 0;
 }
-
 
 .termin-summary-item {
-  position: relative;
-  overflow: hidden;
-  padding: 18px 20px;
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  background:
-    linear-gradient(
-      145deg,
-      #ffffff,
-      #f8fafc
-    );
-}
-
-
-.termin-summary-item::before {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 5px;
-  height: 100%;
-  background: #5747e8;
-  content: "";
-}
-
-
-.termin-summary-label {
-  display: block;
-  margin-bottom: 8px;
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-
-.termin-summary-value {
-  display: block;
-  color: #0f172a;
-  font-size: 22px;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-
-.progress-section {
-  margin-bottom: 18px;
-}
-
-
-.termin-information {
-  margin-bottom: 20px;
-  padding: 12px 16px;
-  border: 1px solid #c7d2fe;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--termin-line);
   border-radius: 12px;
-  background: #eef2ff;
-  color: #4338ca;
-  font-size: 14px;
-  font-weight: 600;
+  background: #fff;
 }
 
+.termin-summary-item.is-final {
+  border-color: #ded7ff;
+  background: #f0ecff;
+}
 
-.termin-table {
+.termin-summary-label { color: #4c5771; font-size: 12px; font-weight: 650; }
+.termin-summary-value {
+  margin: 5px 0 0;
+  color: #171738;
+  font-size: clamp(16px, 2.3cqi, 23px);
+  font-weight: 750;
+  line-height: 1.2;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.termin-summary-item.is-final .termin-summary-value { color: #4033a6; }
+.termin-summary-progress {
+  display: block;
   width: 100%;
-  min-width: 1150px;
-  border-collapse: collapse;
+  height: 5px;
+  margin-top: 9px;
+  accent-color: var(--termin-accent);
 }
 
-
-.termin-table th {
-  white-space: nowrap;
+.termin-table-wrap {
+  margin-top: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--termin-line);
+  border-radius: 12px;
+  background: #fff;
 }
 
+.termin-panel .termin-excel-actions + .termin-table-wrap,
+.termin-panel #terminExcelKlien:not(:empty) + .termin-table-wrap { margin-top: 0; }
+.termin-table { width: 100%; min-width: 890px; border-collapse: collapse; }
+.termin-table thead th { padding: 11px 12px; background: #f5f5fb; color: #4c5771; text-transform: none; font-size: 12px; }
+.termin-table tbody :is(th, td) { padding: 12px; border-top: 1px solid #edf0f5; vertical-align: middle; }
+.termin-table tbody th { min-width: 128px; background: transparent; color: #1e2440; font-size: 13px; text-transform: none; white-space: normal; overflow-wrap: anywhere; }
+.termin-table tbody tr:hover { background: #fafaff; }
+.termin-table .termin-number { text-align: right; }
+.termin-table td.termin-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.termin-table .termin-amount { color: #1e2440; font-weight: 750; }
+.termin-table .termin-date { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.termin-table .termin-conditions { min-width: 170px; line-height: 1.45; }
+.termin-table .termin-conditions-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.termin-row-actions { display: flex; gap: 5px; }
+.termin-row-actions .termin-button { min-height: 32px; padding: 5px 9px; font-size: 12px; }
 
-.termin-table td {
-  vertical-align: middle;
+.termin-payment-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #f1f3f7;
+  color: #46546a;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
 }
 
+.termin-payment-status::before { content: ""; width: 5px; height: 5px; flex: none; border-radius: 50%; background: currentColor; }
+.termin-payment-status.is-paid { background: #e7f6ee; color: #146243; }
+.termin-payment-status.is-processing { background: #fff3da; color: #85530d; }
+.termin-payment-status.is-unpaid { background: #fff0f1; color: #9c2938; }
+.termin-payment-status.is-not-billed { background: #f1f3f8; color: #4b5675; }
+.termin-payment-status.is-req-inv { background: #eeebff; color: #4f3fc4; }
+.termin-payment-status { white-space: nowrap; }
+.termin-button.is-req-inv { border-color: #c9c1ff; background: #f3f1ff; color: #4f3fc4; }
+.termin-status-auto { display: block; margin-top: 6px; color: #64748b; font-size: 12px; }
+.termin-klien-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #e5e4f2;
+  border-radius: 10px;
+  background: #f8f7fc;
+}
+.termin-klien-info dt { color: #526079; font-size: 12px; }
+.termin-klien-info dd { margin: 4px 0 0; color: #1e2440; font-size: 13px; font-variant-numeric: tabular-nums; }
+#terminModal :is(.termin-klien-info, .termin-status-auto, #terminStatusPembayaranGroup, #tanggalTerminKlienGroup)[hidden] { display: none; }
+.termin-table td.termin-empty,
+.termin-empty { padding: 20px; color: #526079; text-align: center; }
+.termin-panel > .termin-empty { margin: 16px 0 0; border: 1px dashed var(--termin-line); border-radius: 12px; }
 
-.termin-table td:nth-child(7) {
-  min-width: 230px;
-  white-space: normal;
-  line-height: 1.5;
+@container (max-width: 740px) {
+  .termin-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .termin-summary-value.is-currency { font-size: clamp(12px, 4.2cqi, 17px); }
+  .termin-table-wrap { border: 0; background: transparent; }
+  .termin-table { display: block; min-width: 0; }
+  .termin-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .termin-table tbody { display: grid; gap: 9px; }
+  .termin-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 13px;
+    border: 1px solid var(--termin-line);
+    border-radius: 12px;
+    background: #fff;
+  }
+  .termin-table tbody :is(th, td) { min-width: 0; padding: 0; border: 0; text-align: left; }
+  .termin-table tbody :is(th, .termin-conditions, .termin-action-cell, .termin-empty) { grid-column: 1 / -1; }
+  .termin-table tbody th { font-size: 14px; }
+  .termin-table td[data-label]::before { display: block; margin-bottom: 3px; content: attr(data-label); color: #526079; font-size: 11px; font-weight: 600; }
+  .termin-table td.termin-number { text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  .termin-table .termin-action-cell { padding-top: 9px; border-top: 1px solid #edf0f5; }
+  .termin-row-actions { flex-wrap: wrap; }
+  .termin-row-actions .termin-button { min-height: 38px; }
+}
+
+@container (max-width: 330px) {
+  .termin-panel-actions { width: 100%; }
+  .termin-panel-actions button,
+  .termin-excel-actions button { flex: 1 1 auto; }
+}
+
+@container (max-width: 265px) {
+  .termin-summary-item:has(.is-currency) { grid-column: 1 / -1; }
 }
 
 
@@ -1446,28 +1523,13 @@ and (
 }
 
 
-@media (max-width: 1100px) {
-  .termin-summary {
-    grid-template-columns:
-      repeat(2, minmax(0, 1fr));
-  }
-}
-
-
 @media (max-width: 600px) {
-  .termin-summary {
-    grid-template-columns: 1fr;
-  }
-
   .sub-section-header {
     align-items: stretch;
     flex-direction: column;
     gap: 14px;
   }
 
-  #tambahTerminButton {
-    width: 100%;
-  }
 }
 
 /* =====================================================
@@ -1526,6 +1588,846 @@ and (
 
   text-transform: none;
   letter-spacing: 0;
+}
+
+
+/* =====================================================
+   SYARAT DOKUMEN KLIEN
+===================================================== */
+
+.syarat-ringkasan {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  margin-bottom: 14px;
+  padding: 14px 16px;
+
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.syarat-ringkasan-teks {
+  flex: 0 0 auto;
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.syarat-ringkasan-teks span {
+  color: #64748b;
+  font-weight: 500;
+}
+
+.syarat-progress {
+  flex: 1 1 auto;
+  height: 8px;
+  overflow: hidden;
+
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.syarat-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #f59e0b;
+  transition: width 0.25s ease;
+}
+
+.syarat-progress.is-lengkap > span {
+  background: #059669;
+}
+
+.syarat-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.syarat-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+
+  padding: 12px 14px;
+
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.syarat-item.is-terpenuhi {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.syarat-ikon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 26px;
+  height: 26px;
+
+  border: 2px solid #f59e0b;
+  border-radius: 50%;
+
+  color: #b45309;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.is-terpenuhi .syarat-ikon {
+  border-color: #059669;
+  background: #059669;
+  color: #ffffff;
+}
+
+.syarat-info {
+  min-width: 0;
+}
+
+.syarat-info strong {
+  display: block;
+  overflow: hidden;
+
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.syarat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+
+  margin-top: 4px;
+
+  color: #64748b;
+  font-size: 12px;
+}
+
+.syarat-status-teks {
+  font-weight: 600;
+}
+
+.is-terpenuhi .syarat-status-teks {
+  color: #047857;
+}
+
+.syarat-item:not(.is-terpenuhi) .syarat-status-teks {
+  color: #b45309;
+}
+
+.syarat-flag {
+  padding: 1px 8px;
+
+  border-radius: 999px;
+  background: #f1f5f9;
+
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.syarat-flag.flag-admin { background: #eef2ff; color: #4338ca; }
+.syarat-flag.flag-teknis { background: #ecfdf5; color: #047857; }
+.syarat-flag.flag-pembayaran { background: #fff7ed; color: #c2410c; }
+
+.syarat-unggah {
+  min-height: 34px;
+  padding: 0 12px;
+
+  border: 1px solid #c7d2fe;
+  border-radius: 9px;
+  background: #eef2ff;
+
+  color: #4338ca;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.syarat-unggah:hover {
+  background: #e0e7ff;
+}
+
+/* ---------- Syarat dokumen per termin ---------- */
+
+.termin-syarat-label {
+  display: block;
+  margin-bottom: 7px;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.termin-syarat-pilihan {
+  display: grid;
+  gap: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* ID dipakai agar mengalahkan aturan umum ".form-group label". */
+#terminSyaratDokumenPilihan .termin-syarat-opsi {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+
+  margin: 0;
+  padding: 9px 12px;
+
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+
+  cursor: pointer;
+}
+
+.termin-syarat-opsi:hover {
+  border-color: #c7d2fe;
+}
+
+.termin-syarat-opsi:has(input:checked) {
+  border-color: #a5b4fc;
+  background: #eef2ff;
+}
+
+.termin-syarat-opsi input {
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #4f46e5;
+}
+
+.termin-syarat-opsi-teks {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.termin-syarat-opsi-teks strong {
+  margin-right: 6px;
+  color: #0f172a;
+}
+
+.termin-syarat-opsi-teks span {
+  color: #475569;
+}
+
+.termin-syarat-opsi-status {
+  color: #b45309;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.termin-syarat-opsi.is-terpenuhi .termin-syarat-opsi-status {
+  color: #047857;
+}
+
+.termin-syarat-item { display: grid; gap: 6px; }
+
+.termin-syarat-file-list {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 0 30px;
+  padding: 10px 12px;
+  border: 1px dashed #c7d2fe;
+  border-radius: 10px;
+  background: #f8f7ff;
+}
+
+.termin-syarat-file-list[hidden] { display: none; }
+
+.termin-syarat-file-list legend {
+  padding: 0 4px;
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#terminSyaratDokumenPilihan .termin-syarat-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #334155;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+#terminSyaratDokumenPilihan .termin-syarat-file input {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #4f46e5;
+}
+
+.termin-syarat-file-nama { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.termin-syarat-file-nomor { color: #64748b; font-size: 12px; white-space: nowrap; }
+.termin-syarat-file-list small { color: #64748b; font-size: 11.5px; }
+
+.termin-syarat-kosong {
+  padding: 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.termin-syarat-bantuan {
+  display: block;
+  margin-top: 6px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+/* Chip di tabel termin */
+.termin-syarat-chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.termin-syarat-chip-list[hidden] {
+  display: none;
+}
+
+.termin-syarat-ringkas {
+  color: #b45309;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.termin-syarat-ringkas.is-lengkap {
+  color: #047857;
+}
+
+.termin-syarat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  padding: 2px 8px;
+
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  background: #fffbeb;
+
+  color: #92400e;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.termin-syarat-chip.is-terpenuhi {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+  color: #047857;
+}
+
+.syarat-opsi-catatan {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.syarat-opsi-termin {
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Modal checklist ---------- */
+
+.syarat-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.syarat-cari {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 42px;
+  padding: 10px 12px;
+
+  border: 1px solid #dbe2ea;
+  border-radius: 9px;
+
+  font: inherit;
+}
+
+.syarat-cari:focus {
+  outline: none;
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+}
+
+.syarat-terpilih {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+
+  border-radius: 999px;
+  background: #eef2ff;
+
+  color: #4338ca;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.syarat-checklist {
+  display: grid;
+  gap: 14px;
+}
+
+.syarat-grup {
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.syarat-grup[hidden] {
+  display: none;
+}
+
+.syarat-grup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  padding: 10px 14px;
+
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.syarat-grup-header label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.syarat-grup-header small {
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.syarat-opsi {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+
+  padding: 10px 14px;
+
+  border-bottom: 1px solid #f1f5f9;
+
+  cursor: pointer;
+}
+
+.syarat-opsi:last-child {
+  border-bottom: 0;
+}
+
+.syarat-opsi:hover {
+  background: #f8fafc;
+}
+
+.syarat-opsi[hidden] {
+  display: none;
+}
+
+.syarat-opsi input,
+.syarat-grup-header input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: #4f46e5;
+  cursor: pointer;
+}
+
+.syarat-opsi-teks {
+  min-width: 0;
+  color: #334155;
+  font-size: 13.5px;
+}
+
+.syarat-opsi-teks strong {
+  margin-right: 6px;
+  color: #0f172a;
+}
+
+.syarat-opsi-ada {
+  color: #047857;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.syarat-modal-error {
+  margin-top: 12px;
+  padding: 10px 12px;
+
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fef2f2;
+
+  color: #b91c1c;
+  font-size: 13px;
+}
+
+.syarat-modal-error[hidden] {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .syarat-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .syarat-ringkasan {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .syarat-item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .syarat-unggah {
+    grid-column: 1 / -1;
+  }
+
+  .syarat-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .syarat-progress > span {
+    transition: none;
+  }
+}
+
+
+/* =====================================================
+   NAMA DOKUMEN: KETIK + SARAN
+===================================================== */
+
+.nama-dokumen-suggest {
+  position: relative;
+}
+
+.form-group .nama-dokumen-input:focus {
+  outline: none;
+  border-color: #4f46e5;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.14);
+}
+
+.nama-dokumen-saran {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 1200;
+
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  border: 1px solid #dbe2ea;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+}
+
+.nama-dokumen-saran[hidden] {
+  display: none;
+}
+
+.nama-dokumen-opsi {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+
+  width: 100%;
+  padding: 10px 12px;
+
+  border: 0;
+  border-bottom: 1px solid #f1f5f9;
+  background: #ffffff;
+
+  color: #0f172a;
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.nama-dokumen-opsi:last-child {
+  border-bottom: 0;
+}
+
+.nama-dokumen-opsi:hover,
+.nama-dokumen-opsi[aria-selected="true"] {
+  background: #eef2ff;
+}
+
+.nama-dokumen-opsi strong {
+  color: #3730a3;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.nama-dokumen-opsi span {
+  overflow: hidden;
+  color: #475569;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nama-dokumen-flag {
+  padding: 2px 8px;
+
+  border-radius: 999px;
+  background: #f1f5f9;
+
+  color: #475569;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.nama-dokumen-flag.flag-admin { background: #eef2ff; color: #4338ca; }
+.nama-dokumen-flag.flag-teknis { background: #ecfdf5; color: #047857; }
+.nama-dokumen-flag.flag-pembayaran { background: #fff7ed; color: #c2410c; }
+
+.nama-dokumen-pesan {
+  padding: 10px 12px;
+  color: #64748b;
+  font-size: 12.5px;
+}
+
+
+/* =====================================================
+   DOKUMEN KLIEN PER FLAG MASTER DOKUMEN
+===================================================== */
+
+#dokumenContainer .dokumen-flag-grid {
+  display: grid;
+  gap: 16px;
+}
+
+#dokumenContainer .dokumen-flag-group {
+  --flag-color: #475569;
+  --flag-soft: #f1f5f9;
+  --flag-line: #e2e8f0;
+
+  overflow: hidden;
+
+  border: 1px solid var(--flag-line);
+  border-left: 4px solid var(--flag-color);
+  border-radius: 14px;
+
+  background: #ffffff;
+}
+
+#dokumenContainer .dokumen-flag-group.flag-admin {
+  --flag-color: #4338ca;
+  --flag-soft: #eef2ff;
+  --flag-line: #e0e7ff;
+}
+
+#dokumenContainer .dokumen-flag-group.flag-teknis {
+  --flag-color: #047857;
+  --flag-soft: #ecfdf5;
+  --flag-line: #d1fae5;
+}
+
+#dokumenContainer .dokumen-flag-group.flag-pembayaran {
+  --flag-color: #c2410c;
+  --flag-soft: #fff7ed;
+  --flag-line: #ffedd5;
+}
+
+#dokumenContainer .dokumen-flag-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  width: 100%;
+  padding: 12px 18px;
+
+  border: 0;
+  border-bottom: 1px solid var(--flag-line);
+  border-radius: 0;
+  background: var(--flag-soft);
+
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#dokumenContainer .dokumen-flag-header:hover {
+  filter: brightness(0.98);
+}
+
+#dokumenContainer .dokumen-flag-header:focus-visible {
+  outline: 2px solid var(--flag-color);
+  outline-offset: -2px;
+}
+
+#dokumenContainer .is-ciut .dokumen-flag-header {
+  border-bottom-color: transparent;
+}
+
+#dokumenContainer .dokumen-flag-judul {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Chevron: ke bawah saat terbuka, ke kanan saat diciutkan. */
+#dokumenContainer .dokumen-flag-chevron {
+  width: 8px;
+  height: 8px;
+
+  border-right: 2px solid var(--flag-color);
+  border-bottom: 2px solid var(--flag-color);
+
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.18s ease;
+}
+
+#dokumenContainer .is-ciut .dokumen-flag-chevron {
+  transform: rotate(-45deg);
+}
+
+#dokumenContainer .dokumen-flag-isi[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #dokumenContainer .dokumen-flag-chevron {
+    transition: none;
+  }
+}
+
+#dokumenContainer .dokumen-flag-badge {
+  color: var(--flag-color);
+
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+#dokumenContainer .dokumen-flag-count {
+  padding: 3px 10px;
+
+  border-radius: 999px;
+  background: #ffffff;
+
+  color: var(--flag-color);
+
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+#dokumenContainer .dokumen-flag-list {
+  padding: 0 18px;
+}
+
+#dokumenContainer .dokumen-flag-list .dokumen-item {
+  padding: 16px 0;
+}
+
+#dokumenContainer .dokumen-flag-list .dokumen-detail strong {
+  font-size: 15px;
+}
+
+#dokumenContainer .dokumen-flag-empty {
+  padding: 16px 18px;
+
+  color: #94a3b8;
+
+  font-size: 13px;
+}
+
+@media (max-width: 768px) {
+
+  #dokumenContainer .dokumen-flag-header,
+  #dokumenContainer .dokumen-flag-empty {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  #dokumenContainer .dokumen-flag-list {
+    padding: 0 14px;
+  }
+
 }
 
 
@@ -3534,11 +4436,11 @@ body.modal-open {
 
     <div>
       <div class="sub-section-title">
-        Timeline
+        Lisensi
       </div>
 
       <div class="sub-section-description">
-        Jadwal dan periode pelaksanaan proyek
+        Masa aktif lisensi
       </div>
     </div>
 
@@ -3547,7 +4449,7 @@ body.modal-open {
       class="btn btn-secondary"
       id="tambahTimelineButton"
     >
-      + Tambah Timeline
+      + Tambah Lisensi
     </button>
 
   </div>
@@ -3559,177 +4461,94 @@ body.modal-open {
 
 </div>
           
-<!-- TERMIN KLIEN -->
-<div class="sub-section">
+<!-- SYARAT DOKUMEN -->
+<div class="sub-section" id="syaratDokumenSection">
 
-  <!-- HEADER -->
   <div class="sub-section-header">
 
     <div>
       <div class="sub-section-title">
-        Termin Pembayaran
+        Syarat Dokumen
       </div>
 
       <div class="sub-section-description">
-        Persentase dan nominal termin dihitung otomatis berdasarkan nilai final.
+        Dokumen yang wajib dilengkapi klien. Status terpenuhi dicek dari Dokumen Klien yang sudah diunggah.
       </div>
     </div>
 
     <button
       type="button"
       class="btn btn-secondary"
-      id="tambahTerminButton"
+      id="aturSyaratDokumenButton"
     >
-      + Tambah Termin
+      ☑ Atur Syarat Dokumen
     </button>
 
   </div>
 
-
-  <!-- RINGKASAN TERMIN -->
-  <div class="termin-summary">
-
-    <div class="termin-summary-item">
-
-      <span class="termin-summary-label">
-        Total Persentase
-      </span>
-
-      <strong
-        class="termin-summary-value"
-        id="totalTermin"
-      >
-        0.00%
-      </strong>
-
-    </div>
-
-
-    <div class="termin-summary-item">
-
-      <span class="termin-summary-label">
-        Total Nominal
-      </span>
-
-      <strong
-        class="termin-summary-value"
-        id="totalNominalTermin"
-      >
-        Rp 0
-      </strong>
-
-    </div>
-
-
-    <div class="termin-summary-item">
-
-      <span class="termin-summary-label">
-        Nilai Final
-      </span>
-
-      <strong
-        class="termin-summary-value"
-        id="nilaiFinalTermin"
-      >
-        Rp 0
-      </strong>
-
-    </div>
-
-
-    <div class="termin-summary-item">
-
-      <span class="termin-summary-label">
-        Sisa Termin
-      </span>
-
-      <strong
-        class="termin-summary-value"
-        id="sisaTermin"
-      >
-        100.00%
-      </strong>
-
-    </div>
-
-  </div>
-
-  <!-- INFORMASI MODE TERMIN -->
-  <div
-    class="termin-information"
-    id="terminInformation"
-  >
-    Persentase dan nominal dapat diisi. Nilai lainnya akan dihitung otomatis.
-  </div>
-
-
-  <!-- TABEL TERMIN -->
-  <div id="terminExcelKlien"></div>
-  <div class="table-wrapper">
-
-    <table class="termin-table">
-
-      <thead>
-
-        <tr>
-
-          <th>
-            Termin
-          </th>
-
-          <th>
-            Persentase
-          </th>
-
-          <th>
-            Nominal
-          </th>
-
-          <th>
-            Status
-          </th>
-
-          <th>
-            Tanggal Tagihan
-          </th>
-
-          <th>
-            Tanggal Bayar
-          </th>
-
-          <th>
-            Syarat Pembayaran
-          </th>
-
-          <th>
-            Aksi
-          </th>
-
-        </tr>
-
-      </thead>
-
-
-      <tbody id="terminTable">
-
-        <tr>
-
-          <td
-            colspan="8"
-            class="empty-table"
-          >
-            Memuat termin...
-          </td>
-
-        </tr>
-
-      </tbody>
-
-    </table>
-
+  <div id="syaratDokumenContainer">
+    <div class="empty">Memuat syarat dokumen...</div>
   </div>
 
 </div>
+
+<!-- TERMIN KLIEN -->
+<section class="termin-panel" aria-labelledby="terminKlienTitle">
+  <header class="termin-panel-header">
+    <div>
+      <h3 id="terminKlienTitle">Termin Pembayaran</h3>
+      <p id="terminInformation">Persentase dan nominal dihitung otomatis dari nilai final.</p>
+    </div>
+    <div class="termin-panel-actions">
+      <button type="button" class="termin-button is-primary" id="tambahTerminButton">+ Tambah Termin</button>
+    </div>
+  </header>
+
+  <dl class="termin-summary">
+    <div class="termin-summary-item is-final">
+      <dt class="termin-summary-label">Nilai Final</dt>
+      <dd class="termin-summary-value is-currency" id="nilaiFinalTermin">Rp 0</dd>
+    </div>
+    <div class="termin-summary-item">
+      <dt class="termin-summary-label">Total Nominal</dt>
+      <dd class="termin-summary-value is-currency" id="totalNominalTermin">Rp 0</dd>
+    </div>
+    <div class="termin-summary-item">
+      <dt class="termin-summary-label" id="totalPersentaseTerminLabel">Total Persentase</dt>
+      <dd class="termin-summary-value">
+        <span id="totalTermin">0.00%</span>
+        <progress class="termin-summary-progress" id="terminProgress" aria-labelledby="totalPersentaseTerminLabel" max="100" value="0"></progress>
+      </dd>
+    </div>
+    <div class="termin-summary-item">
+      <dt class="termin-summary-label">Sisa Termin</dt>
+      <dd class="termin-summary-value" id="sisaTermin">100.00%</dd>
+    </div>
+  </dl>
+
+  <div id="terminExcelKlien"></div>
+  <div class="termin-table-wrap" role="region" aria-label="Daftar termin klien" tabindex="0">
+    <table class="termin-table" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col">Termin</th>
+          <th scope="col" class="termin-number">Persentase</th>
+          <th scope="col" class="termin-number">Nominal</th>
+          <th scope="col">Status</th>
+          <th scope="col">Tanggal Dibuat</th>
+          <th scope="col">Tanggal Req INV</th>
+          <th scope="col">Tanggal Tagihan</th>
+          <th scope="col">Tanggal Bayar</th>
+          <th scope="col">Syarat Pembayaran</th>
+          <th scope="col">Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="terminTable" role="rowgroup">
+        <tr role="row"><td role="cell" colspan="10" class="termin-empty">Memuat termin…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
 
 
           <!-- DOKUMEN KLIEN -->
@@ -4078,6 +4897,21 @@ body.modal-open {
         id="terminId"
       >
 
+      <dl class="termin-klien-info" id="terminKlienInfo" hidden>
+        <div>
+          <dt>Status Pembayaran</dt>
+          <dd><span class="termin-payment-status" id="statusTerminKlienText" aria-live="polite">—</span></dd>
+        </div>
+        <div>
+          <dt>Tanggal Dibuat</dt>
+          <dd id="tanggalDibuatTermin">—</dd>
+        </div>
+        <div>
+          <dt>Tanggal Req Klien</dt>
+          <dd id="tanggalReqKlienTermin">—</dd>
+        </div>
+      </dl>
+
 
       <div class="form-group">
 
@@ -4136,7 +4970,7 @@ body.modal-open {
       </div>
 
 
-      <div class="form-group">
+      <div class="form-group" id="terminStatusPembayaranGroup">
 
         <label for="statusPembayaran">
           Status Pembayaran
@@ -4145,25 +4979,27 @@ body.modal-open {
         <select
           id="statusPembayaran"
           required
+          aria-describedby="statusTerminAuto"
         >
-
-          <option value="Belum Dibayar">
-            Belum Dibayar
-          </option>
-
-          <option value="Proses">
-            Proses
-          </option>
-
-          <option value="Dibayar">
-            Dibayar
-          </option>
-
+          <option value="Belum Ditagih" data-status-klien>Belum Ditagih</option>
+          <option value="Req INV" data-status-klien>Req INV</option>
+          <option value="Belum Dibayar" data-status-partner>Belum Dibayar</option>
+          <option value="Proses">Proses</option>
+          <option value="Dibayar">Dibayar</option>
         </select>
+        <small class="termin-status-auto" id="statusTerminAuto" hidden>
+          Otomatis dari tanggal: Req INV → Proses (Tanggal Tagihan) → Dibayar (Tanggal Bayar).
+        </small>
 
       </div>
 
 
+      <div class="form-grid" id="tanggalTerminKlienGroup" hidden>
+        <div class="form-group">
+          <label for="tanggalReqInv">Tanggal Req INV</label>
+          <input type="date" id="tanggalReqInv">
+        </div>
+      </div>
       <div class="form-grid">
 
         <div class="form-group">
@@ -4207,6 +5043,26 @@ body.modal-open {
           rows="3"
           placeholder="Contoh: Pembayaran setelah BAST ditandatangani"
         ></textarea>
+
+      </div>
+
+
+      <div class="form-group" id="terminSyaratDokumenGroup" hidden>
+
+        <span class="termin-syarat-label" id="terminSyaratDokumenLabel">
+          Syarat Dokumen
+        </span>
+
+        <div
+          id="terminSyaratDokumenPilihan"
+          class="termin-syarat-pilihan"
+          role="group"
+          aria-labelledby="terminSyaratDokumenLabel"
+        ></div>
+
+        <small class="termin-syarat-bantuan">
+          Pilih dari Syarat Dokumen proyek. Bisa lebih dari satu.
+        </small>
 
       </div>
 
@@ -4523,6 +5379,57 @@ body.modal-open {
 <!-- =====================================================
      MODAL DOKUMEN KLIEN/PARTNER
 ===================================================== -->
+
+<!-- MODAL SYARAT DOKUMEN -->
+<div
+  class="modal"
+  id="syaratDokumenModal"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby="syaratDokumenModalTitle"
+>
+
+  <div class="modal-content modal-large syarat-modal-content">
+
+    <div class="modal-header">
+
+      <div>
+        <h3 id="syaratDokumenModalTitle">Atur Syarat Dokumen</h3>
+        <div class="sub-section-description">
+          Centang dokumen dari Master Dokumen yang wajib dilengkapi klien.
+        </div>
+      </div>
+
+      <button type="button" class="modal-close-button" id="tutupSyaratDokumen" aria-label="Tutup">×</button>
+
+    </div>
+
+    <div class="syarat-toolbar">
+      <input
+        type="search"
+        id="cariSyaratDokumen"
+        class="syarat-cari"
+        placeholder="Cari kode atau nama dokumen..."
+        autocomplete="off"
+        aria-label="Cari dokumen"
+      >
+      <span class="syarat-terpilih" id="jumlahSyaratTerpilih" aria-live="polite">0 dipilih</span>
+    </div>
+
+    <div id="syaratChecklist" class="syarat-checklist">
+      <div class="empty">Memuat Master Dokumen...</div>
+    </div>
+
+    <div class="syarat-modal-error" id="syaratDokumenError" role="alert" hidden></div>
+
+    <div class="modal-actions">
+      <button type="button" class="btn btn-secondary" id="batalSyaratDokumen">Batal</button>
+      <button type="button" class="btn btn-primary" id="simpanSyaratDokumen">Simpan Syarat</button>
+    </div>
+
+  </div>
+
+</div>
 
 <div
   class="modal"
@@ -5406,7 +6313,7 @@ body.modal-open {
     <div class="modal-header">
 
       <h3 id="timelineModalTitle">
-        Tambah Timeline
+        Tambah Lisensi
       </h3>
 
     </div>
@@ -5429,7 +6336,7 @@ body.modal-open {
         <textarea
           id="timelineDeskripsi"
           rows="4"
-          placeholder="Masukkan deskripsi Timeline"
+          placeholder="Masukkan deskripsi lisensi"
           required
         ></textarea>
 
@@ -5552,7 +6459,7 @@ body.modal-open {
           type="submit"
           class="btn btn-primary"
         >
-          Simpan Timeline
+          Simpan Lisensi
         </button>
 
       </div>
@@ -5573,7 +6480,7 @@ body.modal-open {
 
 <script src="/layout.js"></script>
 <script src="/sidebar.js"></script>
-<script src="/detail-proyek.js"></script>
+<script src="/detail-proyek.js?v=info-termin-1"></script>
 
 </body>
 

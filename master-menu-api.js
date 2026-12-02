@@ -1,5 +1,7 @@
 "use strict";
 
+const { halamanFinance, userAdalahFinance } = require("./akses-finance");
+
 // ======================================================
 // MASTER MENU (tabel public.master_menu)
 // GET    /api/master-menu        : daftar menu (wajib login)
@@ -18,7 +20,7 @@ const STATUS_MENU = ["Aktif", "Nonaktif"];
 const KUNCI_KODE_MENU = "master_menu.kode_menu";
 const ROLE_BAWAAN = "PIC"; // role default session saat pic.role kosong
 // Sama dengan pilihan role bawaan di halaman Master PIC (public/pic.js).
-const ROLE_PILIHAN_PIC = ["PIC", "admin", "Legal"];
+const ROLE_PILIHAN_PIC = ["PIC", "admin", "Legal", "Finance"];
 const MAKS_ROLE = 30;
 const TTL_ATURAN_MS = 15000;
 
@@ -60,9 +62,8 @@ function daftarHakAkses(nilai) {
   const hasil = new Map();
   for (const item of nilai) {
     const role = teks(item, "Role pada Hak Akses", 50, true);
-    // Admin selalu punya akses penuh dan Legal diatur aturan khusus Kontrak,
-    // jadi keduanya tidak perlu disimpan.
-    if (adminMenu({ role }) || kunciRole(role) === "legal") continue;
+    // Akses admin, Legal, dan Finance ditentukan oleh aturan role.
+    if (adminMenu({ role }) || kunciRole(role) === "legal" || userAdalahFinance({ role })) continue;
     if (!hasil.has(kunciRole(role))) hasil.set(kunciRole(role), role);
   }
   return [...hasil.values()];
@@ -186,8 +187,9 @@ async function saringMenuSesuaiAkses(pool, user, menus) {
  */
 async function cekAksesHalaman(pool, user, path) {
   if (adminMenu(user)) return { boleh: true };
-  const aturan = await muatAturan(pool);
   const target = pathUrl(path);
+  if (userAdalahFinance(user)) return { boleh: halamanFinance.has(target) };
+  const aturan = await muatAturan(pool);
   const cocok = [...aturan.values()].filter(menu => pathUrl(menu.url) === target);
   if (!cocok.length || cocok.some(menu => bolehMembuka(user, menu.hak_akses))) return { boleh: true };
 
@@ -239,8 +241,8 @@ document.getElementById("keluar").addEventListener("click", async () => {
 function middlewareAksesHalaman(pool) {
   return async (req, res, next) => {
     if (!req.session?.user || !req.path.toLowerCase().endsWith(".html")) return next();
-    // Role Legal sudah dibatasi aturan khusus halaman Kontrak di server.js.
-    if (kunciRole(req.session.user.role) === "legal") return next();
+    // Role Legal dan Finance sudah dibatasi aturan khusus di server.js.
+    if (kunciRole(req.session.user.role) === "legal" || userAdalahFinance(req.session.user)) return next();
     try {
       const hasil = await cekAksesHalaman(pool, req.session.user, req.path);
       if (hasil.boleh) return next();
@@ -322,7 +324,7 @@ function normalisasi(row) {
 
 /**
  * Daftar role mengikuti halaman Master PIC: semua role yang tersimpan di tabel pic
- * ditambah role bawaan PIC, admin, dan Legal (bawaan hanya ditambahkan jika belum ada,
+ * ditambah role bawaan PIC, admin, Legal, dan Finance (bawaan hanya ditambahkan jika belum ada,
  * tanpa membedakan huruf besar/kecil). Role yang sudah dipakai di hak akses ikut dimuat.
  */
 async function daftarRole(db, menus) {
@@ -342,8 +344,7 @@ async function daftarRole(db, menus) {
     .sort((a, b) => a.localeCompare(b, "id"))
     .map(role => ({
       role,
-      // admin: selalu bisa membuka semua menu; legal: hanya Kontrak (aturan khusus server.js)
-      terkunci: adminMenu({ role }) ? "admin" : kunciRole(role) === "legal" ? "legal" : null
+      terkunci: adminMenu({ role }) ? "admin" : ["legal", "finance"].find(kunci => kunci === kunciRole(role)) ?? null
     }));
 }
 

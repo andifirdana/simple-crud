@@ -2,6 +2,7 @@ const { createHash } = require("node:crypto");
 const multer = require("multer");
 const { runExcel } = require("./timeline-excel");
 const { simpanActivityLog } = require("./activity-log");
+const { statusTerminKlien } = require("./termin-klien-status");
 
 const sumberTermin = {
   klien: { tabel: "proyek_klien_termin", relasi: "proyek_klien", fk: "proyek_klien_id" },
@@ -42,6 +43,7 @@ async function bacaTermin(db, req, ids) {
   const params = ids ? [req.proyekId, relasiId, ids] : [req.proyekId, relasiId];
   const { rows } = await db.query(`
     SELECT t.id::text AS id, t.nama_termin, t.persentase, t.nominal, t.status_pembayaran,
+           (to_jsonb(t) ->> 'tanggal_req_inv') AS tanggal_req_inv,
            TO_CHAR(t.tanggal_jatuh_tempo::date, 'YYYY-MM-DD') AS tanggal_jatuh_tempo,
            TO_CHAR(t.tanggal_bayar::date, 'YYYY-MM-DD') AS tanggal_bayar,
            t.syarat_pembayaran, p.nama_proyek
@@ -127,9 +129,16 @@ module.exports = function terminExcelApi(app, pool, validasiAksesProyek, getActi
           throw Object.assign(new Error(`Baris ${row.baris}: termin tidak ditemukan pada bagian ini.`), { status: 400 });
         }
         const status = row.status_pembayaran;
-        const statusBaru = !status || status === lama.status_pembayaran?.trim()
-          ? lama.status_pembayaran
-          : statusTermin.get(status.toLowerCase().replace(/\s+/g, " "));
+        // Termin klien: status otomatis dari tanggal (kolom Status di Excel diabaikan).
+        const statusBaru = sumber === "klien"
+          ? statusTerminKlien({
+              tanggal_req_inv: lama.tanggal_req_inv,
+              tanggal_jatuh_tempo: row.tanggal_jatuh_tempo || null,
+              tanggal_bayar: row.tanggal_bayar || null
+            })
+          : !status || status === lama.status_pembayaran?.trim()
+            ? lama.status_pembayaran
+            : statusTermin.get(status.toLowerCase().replace(/\s+/g, " "));
         if (statusBaru === undefined) {
           throw Object.assign(new Error(`Baris ${row.baris}: pilih status Belum Dibayar, Proses, atau Dibayar.`), { status: 400 });
         }

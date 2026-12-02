@@ -1788,6 +1788,7 @@ function isOrderSewaTanpaTermin(item) {
 }
 
 function getPendapatanProjectLink(item) {
+  if (item.bisa_buka_proyek === false) return null;
   const sewa = isPendapatanSewa(item);
   const id = Number(sewa ? item.proyek_sewa_id : item.proyek_id);
   if (!Number.isInteger(id) || id <= 0) return null;

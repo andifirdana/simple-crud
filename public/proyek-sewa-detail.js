@@ -2933,8 +2933,9 @@ document.getElementById("productEditContainer")?.addEventListener("click", async
 
     case "tambah-order": {
       const product = await bukaEditUntukProduk(productId);
-      product?.querySelector(".btnTambahOrderInline")?.click();
-      fokusOrderEdit([...(product?.querySelectorAll(".inline-order-row") || [])].at(-1));
+      const tombol = product?.querySelector(".btnTambahOrderInline");
+      const rowBaru = tombol ? await tambahOrderInlineTerverifikasi(tombol) : null;
+      if (rowBaru) fokusOrderEdit(rowBaru);
       return;
     }
 
@@ -3050,58 +3051,7 @@ document
 
       if (btnTambahOrder) {
 
-        const product =
-          btnTambahOrder.closest(
-            ".inline-product-card"
-          );
-
-        const list =
-          product?.querySelector(
-            ".inline-order-list"
-          );
-
-        if (!list) {
-          return;
-        }
-
-        list.insertAdjacentHTML(
-          "beforeend",
-          buatOrderInline({
-            id: null,
-
-            cabang_id: null,
-
-            quantity: 1,
-
-            no_req_klien:
-              null,
-
-            tanggal_req_klien:
-              null,
-
-            tanggal_do:
-              null,
-
-            no_do:
-              null,
-
-            end_date:
-              null,
-
-            harga_per_bulan: 0,
-
-            total_harga: 0
-          })
-        );
-
-               initPencarianProdukLokasiInline(
-          product
-        );
-
-        hitungProdukInline(
-          product
-        );
-
+        tambahOrderInlineTerverifikasi(btnTambahOrder);
         return;
 
       }
@@ -3245,13 +3195,16 @@ document
 // No Req Klien harus unik di semua produk & order. Input manual yang
 // memakai nomor yang sudah ada ditolak (tidak lagi digabung otomatis);
 // pembaruan lewat Excel tetap memakai alur preview sendiri.
-function cekDuplikatNoReqManual() {
+// hanyaKunci: batasi pengecekan ke satu nomor (dipakai saat input berubah).
+function cekDuplikatNoReqManual(hanyaKunci = null) {
   document.querySelectorAll("#productEditContainer .inlineNoReqKlien.is-duplikat").forEach(input => {
     input.classList.remove("is-duplikat");
     input.removeAttribute("aria-invalid");
   });
 
-  const grup = [...indeksNoReqOrder().values()].filter(entri => entri.length > 1);
+  const grup = [...indeksNoReqOrder().entries()]
+    .filter(([kunci, entri]) => entri.length > 1 && (!hanyaKunci || kunci === hanyaKunci))
+    .map(([, entri]) => entri);
   if (grup.length === 0) return true;
 
   for (const entri of grup) {
@@ -3275,6 +3228,109 @@ function cekDuplikatNoReqManual() {
   });
   return false;
 }
+
+// Tanya server No Req Klien mana yang sudah dipakai proyek sewa lain.
+// Jika server tidak bisa dihubungi, pengecekan dilewati (simpan tetap memeriksa ulang).
+// Mengembalikan true bila tidak ada bentrok.
+async function cekNoReqProyekLainManual(daftarInput, masihBerlaku = () => true) {
+  const terisi = daftarInput.filter(input => String(input?.value ?? "").trim());
+  const nomor = [...new Set(terisi.map(input => input.value.trim()))];
+  if (nomor.length === 0) return true;
+
+  let data;
+  try {
+    const response = await fetch("/api/proyek-sewa/order/cek-no-req", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nomor, proyek_sewa_id: proyekSewaId || null })
+    });
+    if (!response.ok) return true;
+    data = await response.json();
+  } catch (error) {
+    console.warn("Cek No Req Klien ke server dilewati:", error);
+    return true;
+  }
+  if (!Array.isArray(data?.konflik) || data.konflik.length === 0) return true;
+  // Mode edit ditutup atau nomor diubah lagi sementara menunggu server.
+  if (!modeEditProduk || !masihBerlaku()) return true;
+
+  const bentrok = new Set(data.konflik.map(item => kunciNoReqKlien(item.nomor)));
+  const kena = terisi.filter(input => bentrok.has(kunciNoReqKlien(input.value)));
+  if (kena.length === 0) return true;
+  kena.forEach(input => {
+    input.classList.add("is-duplikat");
+    input.setAttribute("aria-invalid", "true");
+  });
+
+  const baris = String(data.pesan || "").split("\n");
+  tampilkanModalNoReq({
+    judul: "No Req Klien sudah dipakai",
+    teks: baris.filter(teks => !teks.startsWith("- ")).join(" "),
+    daftar: baris.filter(teks => teks.startsWith("- ")).map(teks => teks.slice(2)),
+    input: kena[0],
+    tombol: "Perbaiki Sekarang"
+  });
+  return false;
+}
+
+// Dipanggil sebelum order baru ditambahkan: semua No Req Klien harus unik
+// di proyek ini dan belum dipakai proyek lain.
+async function validasiNoReqSebelumTambahOrder() {
+  if (!cekDuplikatNoReqManual()) return false;
+  return cekNoReqProyekLainManual([
+    ...document.querySelectorAll("#productEditContainer .inline-order-row .inlineNoReqKlien")
+  ]);
+}
+
+// Order baru hanya ditambahkan setelah No Req Klien yang ada lolos pengecekan duplikat.
+// Mengembalikan baris order baru, atau null bila dibatalkan.
+async function tambahOrderInlineTerverifikasi(tombol) {
+  if (tombol.disabled) return null;
+  tombol.disabled = true;
+  let lolos = false;
+  try {
+    lolos = await validasiNoReqSebelumTambahOrder();
+  } finally {
+    tombol.disabled = false;
+  }
+  if (!lolos || !modeEditProduk) return null;
+
+  const product = tombol.closest(".inline-product-card");
+  const list = product?.querySelector(".inline-order-list");
+  if (!list) return null;
+
+  list.insertAdjacentHTML("beforeend", buatOrderInline({
+    id: null,
+    cabang_id: null,
+    quantity: 1,
+    no_req_klien: null,
+    tanggal_req_klien: null,
+    tanggal_do: null,
+    no_do: null,
+    end_date: null,
+    harga_per_bulan: 0,
+    total_harga: 0
+  }));
+  initPencarianProdukLokasiInline(product);
+  hitungProdukInline(product);
+  return [...list.querySelectorAll(".inline-order-row")].at(-1) || null;
+}
+
+// Cek langsung begitu No Req Klien selesai diisi pada sebuah order.
+let urutanCekNoReqManual = 0;
+document.getElementById("productEditContainer")?.addEventListener("change", async event => {
+  const input = event.target;
+  if (!modeEditProduk || !input.matches?.(".inlineNoReqKlien")) return;
+  const kunci = kunciNoReqKlien(input.value);
+  if (!kunci) return;
+  if (!cekDuplikatNoReqManual(kunci)) return;
+
+  const urutan = ++urutanCekNoReqManual;
+  await cekNoReqProyekLainManual([input], () =>
+    urutan === urutanCekNoReqManual && input.isConnected && kunciNoReqKlien(input.value) === kunci
+  );
+});
 
 // =====================================================
 // MODAL PERINGATAN NO REQ KLIEN (WAJIB / TIDAK BOLEH SAMA)

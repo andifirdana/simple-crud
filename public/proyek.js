@@ -673,6 +673,7 @@ const proyekFilterHelpers = (function () {
     options = {}
   ) {
     const f = normalize(filters);
+    const search = normalisasiFilter(f.search);
 
     const rows =
       Array.isArray(source)
@@ -742,13 +743,11 @@ const proyekFilterHelpers = (function () {
           ].join(" ")
         );
 
-      if (
-        f.search &&
-        !searchText.includes(
-          normalisasiFilter(f.search)
-        )
-      ) {
-        return false;
+      if (search && !searchText.includes(search)) {
+        const dokumen = item?.nomor_dokumen_proyek;
+        if (!Array.isArray(dokumen) || !dokumen.some(nomor => normalisasiFilter(nomor).includes(search))) {
+          return false;
+        }
       }
 
       if (

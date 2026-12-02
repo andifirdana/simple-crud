@@ -17,6 +17,10 @@ let activeDokumenEditId = null;
 let activePartnerDokumenUploadId = null;
 let activePartnerDokumenEditId = null;
 
+// Dialog native juga ditutup lewat tombol di dalam dialog.
+document.addEventListener("cancel", event => {
+  if (event.target.matches?.("dialog")) event.preventDefault();
+}, true);
 
 // ======================================================
 // FORMAT
@@ -2198,6 +2202,7 @@ if (namaPengadaanInfo) {
   renderKlien(klien);
   renderTermin(klien);
   renderDokumen(klien);
+  muatSyaratDokumen();
   renderPartner(partners);
 
 }
@@ -3357,8 +3362,8 @@ function buatToolbarExcelTermin(sumber, relasiId, termin) {
 
   return `
     <div class="termin-excel-actions" data-termin-sumber="${sumber}" data-termin-relasi="${id}">
-      <button type="button" class="btn btn-secondary" data-termin-excel-action="unduh">Unduh Data Excel</button>
-      <button type="button" class="btn btn-secondary" data-termin-excel-action="upload">Upload Excel</button>
+      <button type="button" class="termin-button" data-termin-excel-action="unduh">Unduh Data Excel</button>
+      <button type="button" class="termin-button" data-termin-excel-action="upload">Upload Excel</button>
       <input type="file" accept=".xlsx" data-termin-excel-file hidden>
       <small class="termin-excel-status" role="status"></small>
     </div>`;
@@ -3433,308 +3438,89 @@ document.addEventListener("change", event => {
   if (file) prosesExcelTermin(input.closest(".termin-excel-actions"), file);
 });
 
-function renderTermin(
-  klien
-) {
+function kelasStatusTermin(status) {
+  const statusPembayaran = String(status).trim().toLowerCase();
+  return ["dibayar", "sudah dibayar", "lunas", "paid"].includes(statusPembayaran)
+    ? "is-paid"
+    : statusPembayaran === "proses"
+      ? "is-processing"
+      : statusPembayaran === "req inv"
+        ? "is-req-inv"
+        : statusPembayaran === "belum ditagih"
+          ? "is-not-billed"
+          : statusPembayaran === "belum dibayar" ? "is-unpaid" : "";
+}
 
-  const tbody =
-    document.getElementById(
-      "terminTable"
-    );
+function buatBarisTerminPembayaran(item, teksPersentase, teksNominal, partner = false) {
+  const id = Number(item.id);
+  const nama = escapeHtml(item.nama_termin || "—");
+  const labelAksi = escapeHtml(item.nama_termin || `termin #${id}`);
+  const status = item.status_pembayaran || (partner ? "Belum Dibayar" : "—");
+  const aksiEdit = partner ? "editTerminPartner" : "editTerminKlien";
+  const aksiHapus = partner ? "hapusTerminPartner" : "hapusTermin";
 
+  return `
+    <tr role="row">
+      <th scope="row" role="rowheader">${nama}</th>
+      <td role="cell" class="termin-number" data-label="Persentase">${teksPersentase}</td>
+      <td role="cell" class="termin-number termin-amount" data-label="Nominal">${teksNominal}</td>
+      <td role="cell" data-label="Status"><span class="termin-payment-status ${kelasStatusTermin(status)}">${escapeHtml(status)}</span></td>
+      ${partner ? "" : `
+      <td role="cell" class="termin-date" data-label="Tanggal Dibuat">${tanggal(item.tanggal_dibuat)}</td>
+      <td role="cell" class="termin-date" data-label="Tanggal Req INV">${tanggal(item.tanggal_req_inv)}</td>`}
+      <td role="cell" class="termin-date" data-label="Tanggal Tagihan">${tanggal(item.tanggal_jatuh_tempo)}</td>
+      <td role="cell" class="termin-date" data-label="Tanggal Bayar">${tanggal(item.tanggal_bayar)}</td>
+      <td role="cell" class="termin-conditions" data-label="Syarat Pembayaran">
+        <span class="termin-conditions-text">${escapeHtml(item.syarat_pembayaran || "—")}</span>
+        ${partner ? "" : `<div class="termin-syarat-chip-list" data-termin-syarat="${id}"></div>`}
+      </td>
+      <td role="cell" class="termin-action-cell">
+        <div class="termin-row-actions">
+          ${!partner && !item.tanggal_req_inv && !item.tanggal_bayar
+            ? `<button type="button" class="termin-button is-req-inv" data-req-inv="${id}" aria-label="Req INV ${labelAksi}">Req INV</button>`
+            : ""}
+          <button type="button" class="termin-button" onclick="${aksiEdit}(${id})" aria-label="Edit ${labelAksi}">Edit</button>
+          <button type="button" class="termin-button is-danger" onclick="${aksiHapus}(${id})" aria-label="Hapus ${labelAksi}">Hapus</button>
+        </div>
+      </td>
+    </tr>`;
+}
 
-  if (!tbody) {
-    return;
-  }
+function renderTermin(klien) {
+  const tbody = document.getElementById("terminTable");
+  if (!tbody) return;
 
-
-  const termin =
-    Array.isArray(
-      klien?.termin
-    )
-      ? klien.termin
-      : [];
-
+  const termin = Array.isArray(klien?.termin) ? klien.termin : [];
   const toolbarExcel = document.getElementById("terminExcelKlien");
   if (toolbarExcel) {
     toolbarExcel.innerHTML = buatToolbarExcelTermin("klien", klien?.proyek_klien_id, termin);
   }
 
-
-  const totalTerminElement =
-    document.getElementById(
-      "totalTermin"
-    );
-
-
-  const totalNominalElement =
-    document.getElementById(
-      "totalNominalTermin"
-    );
-
-
-  const nilaiFinalElement =
-    document.getElementById(
-      "nilaiFinalTermin"
-    );
-
-
-  const sisaTerminElement =
-    document.getElementById(
-      "sisaTermin"
-    );
-
-
-  // ================================================
-  // NILAI FINAL
-  // ================================================
-
-  const nilaiFinalAsli =
-    Number(
-      ambilNilaiFinal(
-        klien
-      )
-    ) || 0;
-
-
-  // ================================================
-  // JIKA BELUM ADA TERMIN
-  // ================================================
-
-  if (
-    termin.length === 0
-  ) {
-
-    tbody.innerHTML = `
-
-      <tr>
-
-        <td
-          colspan="8"
-          class="empty"
-        >
-          Belum ada termin pembayaran.
-        </td>
-
-      </tr>
-
-    `;
-
-
-    if (totalTerminElement) {
-
-      totalTerminElement.textContent =
-        "0.00%";
-
-    }
-
-
-    if (totalNominalElement) {
-
-      totalNominalElement.textContent =
-        rupiah(0);
-
-    }
-
-
-    if (nilaiFinalElement) {
-
-      nilaiFinalElement.textContent =
-        rupiah(
-          nilaiFinalAsli
-        );
-
-    }
-
-
-    if (sisaTerminElement) {
-
-      sisaTerminElement.textContent =
-        "100.00%";
-
-    }
-
-
-    return;
-
-  }
-
-
+  const nilaiFinal = Number(ambilNilaiFinal(klien)) || 0;
   let totalPersentase = 0;
+  let totalNominal = 0;
+  tbody.innerHTML = termin.map(item => {
+    const { nominal, persentase } = nilaiTerminKlien(item, nilaiFinal);
+    totalNominal += nominal;
+    totalPersentase += persentase;
+    return buatBarisTerminPembayaran(item, `${persentase.toFixed(2)}%`, rupiah(nominal));
+  }).join("") || '<tr role="row"><td role="cell" colspan="10" class="termin-empty">Belum ada termin pembayaran.</td></tr>';
 
-  let totalNominalTampil = 0;
-
-
-  // ================================================
-  // RENDER DAFTAR TERMIN
-  // ================================================
-
-  tbody.innerHTML =
-    termin
-      .map(
-        item => {
-
-          const { nominal, persentase } = nilaiTerminKlien(item, nilaiFinalAsli);
-
-
-          totalPersentase +=
-            persentase;
-
-
-          totalNominalTampil +=
-            nominal;
-
-
-          return `
-
-            <tr>
-
-              <td>
-                ${escapeHtml(
-                  item.nama_termin ||
-                  "-"
-                )}
-              </td>
-
-
-              <td>
-                ${persentase.toFixed(2)}%
-              </td>
-
-
-              <td>
-                ${rupiah(
-                  nominal
-                )}
-              </td>
-
-
-              <td>
-                ${escapeHtml(
-                  item.status_pembayaran ||
-                  "-"
-                )}
-              </td>
-
-
-              <td>
-
-                ${tanggal(
-                  item.tanggal_jatuh_tempo
-                )}
-
-              </td>
-
-
-              <td>
-
-                ${tanggal(
-                  item.tanggal_bayar
-                )}
-
-              </td>
-
-
-              <td>
-
-                ${escapeHtml(
-                  item.syarat_pembayaran ||
-                  "-"
-                )}
-
-              </td>
-
-
-              <td>
-
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  onclick="editTerminKlien(${Number(
-                    item.id
-                  )})"
-                >
-                  Edit
-                </button>
-
-
-                <button
-                  type="button"
-                  class="btn-danger"
-                  onclick="hapusTermin(${Number(
-                    item.id
-                  )})"
-                >
-                  Hapus
-                </button>
-
-              </td>
-
-            </tr>
-
-          `;
-
-        }
-      )
-      .join("");
-
-
-  // ================================================
-  // RINGKASAN TERMIN
-  // ================================================
-
-  /*
-   * Ketentuan:
-   *
-   * Sisa Termin =
-   * 100% - Total Persentase
-   */
-    // ================================================
-  // RINGKASAN TERMIN
-  // ================================================
-
-  // Jika total nominal sama dengan nilai final,
-  // total persentase menjadi 100%.
-  // Bandingkan sampai dua desimal nominal.
-
-  if (
-    nilaiFinalAsli > 0 &&
-    Math.round(totalNominalTampil * 100) ===
-      Math.round(nilaiFinalAsli * 100)
-  ) {
+  if (nilaiFinal > 0 && Math.round(totalNominal * 100) === Math.round(nilaiFinal * 100)) {
     totalPersentase = 100;
   }
-
-  const sisaTermin =
-    Math.max(
-      0,
-      100 - totalPersentase
-    );
-
-  if (totalTerminElement) {
-    totalTerminElement.textContent =
-      `${totalPersentase.toFixed(2)}%`;
+  const sisa = Math.max(0, 100 - totalPersentase);
+  for (const [id, nilai] of Object.entries({
+    nilaiFinalTermin: rupiah(nilaiFinal),
+    totalNominalTermin: rupiah(totalNominal),
+    totalTermin: `${totalPersentase.toFixed(2)}%`,
+    sisaTermin: `${sisa.toFixed(2)}%`
+  })) {
+    const elemen = document.getElementById(id);
+    if (elemen) elemen.textContent = nilai;
   }
-
-  if (totalNominalElement) {
-    totalNominalElement.textContent =
-      rupiah(
-        totalNominalTampil
-      );
-  }
-
-  if (nilaiFinalElement) {
-    nilaiFinalElement.textContent =
-      rupiah(
-        nilaiFinalAsli
-      );
-  }
-
-  if (sisaTerminElement) {
-    sisaTerminElement.textContent =
-      `${sisaTermin.toFixed(2)}%`;
-  }
-
+  const progres = document.getElementById("terminProgress");
+  if (progres) progres.value = Math.min(100, Math.max(0, totalPersentase));
 }
 
 
@@ -3749,9 +3535,125 @@ const terminModal =
 
 function bukaModalTermin(editKlien = false) {
   terminModal.classList.toggle("termin-edit-klien", editKlien);
+  aturModeStatusTermin(editKlien);
+  siapkanSyaratTerminForm();
+  terminModal.removeAttribute("aria-hidden");
   terminModal.classList.add("show");
   if (editKlien) document.getElementById("terminForm").scrollTop = 0;
 }
+
+// ======================================================
+// STATUS TERMIN KLIEN OTOMATIS & REQ INV
+// Urutan: Tanggal Dibuat → Req INV → Tagihan → Bayar.
+// Bayar terisi = Dibayar; Tagihan terisi = Proses; Req INV terisi = Req INV;
+// selain itu Belum Ditagih. Termin partner tetap memakai status manual.
+// ======================================================
+
+function statusTerminKlienDariTanggal({ tanggal_req_inv, tanggal_jatuh_tempo, tanggal_bayar }) {
+  if (tanggal_bayar) return "Dibayar";
+  if (tanggal_jatuh_tempo) return "Proses";
+  if (tanggal_req_inv) return "Req INV";
+  return "Belum Ditagih";
+}
+
+// true = form termin sedang untuk klien (bukan partner).
+function sedangEditTerminKlien() {
+  return !(Number(activePartnerId) > 0);
+}
+
+function terminKlienDalamForm() {
+  const terminId = Number(document.getElementById("terminId")?.value);
+  return (detailData?.klien?.termin || []).find(item => Number(item.id) === terminId);
+}
+
+function perbaruiStatusTerminOtomatis() {
+  if (!sedangEditTerminKlien()) return;
+  const editKlien = terminModal.classList.contains("termin-edit-klien");
+  const status = statusTerminKlienDariTanggal({
+    tanggal_req_inv: editKlien
+      ? terminKlienDalamForm()?.tanggal_req_inv
+      : document.getElementById("tanggalReqInv")?.value,
+    tanggal_jatuh_tempo: document.getElementById("tanggalJatuhTempo")?.value,
+    tanggal_bayar: document.getElementById("tanggalBayar")?.value
+  });
+  const select = document.getElementById("statusPembayaran");
+  if (select) select.value = status;
+
+  const statusTeks = document.getElementById("statusTerminKlienText");
+  if (editKlien && statusTeks) {
+    statusTeks.textContent = status;
+    statusTeks.className = `termin-payment-status ${kelasStatusTermin(status)}`;
+  }
+  return status;
+}
+
+// Dipanggil setiap kali modal termin dibuka (setelah form diisi).
+function aturModeStatusTermin(editKlien) {
+  const klien = sedangEditTerminKlien();
+  const select = document.getElementById("statusPembayaran");
+  const grupStatus = document.getElementById("terminStatusPembayaranGroup");
+  const grupTanggal = document.getElementById("tanggalTerminKlienGroup");
+  const info = document.getElementById("terminKlienInfo");
+  const keterangan = document.getElementById("statusTerminAuto");
+  const reqInv = document.getElementById("tanggalReqInv");
+
+  if (info) info.hidden = !editKlien;
+  if (grupStatus) grupStatus.hidden = editKlien;
+  if (grupTanggal) grupTanggal.hidden = !klien || editKlien;
+  if (keterangan) keterangan.hidden = !klien || editKlien;
+  if (reqInv) reqInv.disabled = !klien || editKlien;
+  select?.querySelectorAll("[data-status-klien]").forEach(opsi => { opsi.hidden = !klien; opsi.disabled = !klien; });
+  select?.querySelectorAll("[data-status-partner]").forEach(opsi => { opsi.hidden = klien; opsi.disabled = klien; });
+  if (select) select.disabled = klien;
+
+  if (!klien) {
+    if (select && select.value && select.selectedOptions[0]?.disabled) select.value = "Belum Dibayar";
+    return;
+  }
+
+  if (editKlien) {
+    const termin = terminKlienDalamForm();
+    for (const [id, tanggal] of [
+      ["tanggalDibuatTermin", termin?.tanggal_dibuat],
+      ["tanggalReqKlienTermin", termin?.tanggal_req_inv]
+    ]) {
+      const elemen = document.getElementById(id);
+      if (elemen) elemen.textContent = tanggal ? String(tanggal).slice(0, 10).split("-").reverse().join("/") : "—";
+    }
+  }
+  perbaruiStatusTerminOtomatis();
+}
+
+["tanggalReqInv", "tanggalJatuhTempo", "tanggalBayar"].forEach(id => {
+  document.getElementById(id)?.addEventListener("input", perbaruiStatusTerminOtomatis);
+  document.getElementById(id)?.addEventListener("change", perbaruiStatusTerminOtomatis);
+});
+
+// Tombol "Req INV" di tabel termin klien.
+document.getElementById("terminTable")?.addEventListener("click", async event => {
+  const tombol = event.target.closest("[data-req-inv]");
+  if (!tombol || tombol.disabled) return;
+  const id = Number(tombol.dataset.reqInv);
+  if (!Number.isInteger(id) || id <= 0) return;
+
+  tombol.disabled = true;
+  tombol.textContent = "Memproses...";
+  try {
+    const response = await fetch(`/api/proyek/klien/termin/${id}/req-inv`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" }
+    });
+    const data = await response.json().catch(() => ({}));
+    // 409 = sudah pernah Req INV (mis. dari tab lain): cukup muat ulang.
+    if (!response.ok && response.status !== 409) throw new Error(data.error || "Gagal melakukan Req INV.");
+    await loadDetail();
+  } catch (error) {
+    tombol.disabled = false;
+    tombol.textContent = "Req INV";
+    alert(error.message || "Gagal melakukan Req INV.");
+  }
+});
 
 const tambahTerminButton =
   document.getElementById(
@@ -4046,6 +3948,11 @@ if (terminForm) {
       };
 
 
+      if (sedangEditTerminKlien()) {
+        if (!terminId) payload.tanggal_req_inv = document.getElementById("tanggalReqInv")?.value || null;
+        payload.status_pembayaran = perbaruiStatusTerminOtomatis();
+      }
+
       // ==================================================
       // VALIDASI NAMA TERMIN
       // ==================================================
@@ -4158,6 +4065,9 @@ if (terminForm) {
 
       let url = "";
       let method = "";
+
+      // null = syarat dokumen termin tidak diubah (termin partner / data belum siap).
+      const pilihanSyaratTermin = bacaPilihanSyaratTermin();
 
 
       const partnerAktifId =
@@ -4411,6 +4321,16 @@ if (!response.ok) {
 
 }
 
+if (!adaPartnerAktif && pilihanSyaratTermin) {
+  const idTerminTersimpan = Number(terminId || result?.data?.id);
+  try {
+    await simpanSyaratTermin(idTerminTersimpan, pilihanSyaratTermin);
+  } catch (syaratError) {
+    console.error("TERMIN TERSIMPAN, TETAPI SYARAT DOKUMEN GAGAL:", syaratError);
+    alert(`Termin tersimpan, tetapi syarat dokumen gagal disimpan: ${syaratError.message}`);
+  }
+}
+
 
 // ==================================================
 // TUTUP SELURUH MODAL TERMIN YANG SEDANG TAMPIL
@@ -4593,11 +4513,6 @@ window.editTerminKlien =
         "nominalTermin"
       );
 
-    const statusInput =
-      document.getElementById(
-        "statusPembayaran"
-      );
-
     const tanggalJatuhTempoInput =
       document.getElementById(
         "tanggalJatuhTempo"
@@ -4679,15 +4594,6 @@ window.editTerminKlien =
     if (nominalInput) {
       setNilaiNominal(nominalInput, nominalTermin > 0 ? nominalTermin : termin.nominal);
     }
-
-    if (statusInput) {
-
-      statusInput.value =
-        termin.status_pembayaran ||
-        "Belum Dibayar";
-
-    }
-
 
     if (tanggalJatuhTempoInput) {
 
@@ -4940,7 +4846,7 @@ async function loadTimeline() {
     if (!response.ok) {
       throw new Error(
         result.error ||
-        "Gagal mengambil Timeline"
+        "Gagal mengambil data lisensi"
       );
     }
 
@@ -5269,7 +5175,7 @@ document.getElementById(
     document.getElementById(
       "timelineModalTitle"
     ).textContent =
-      "Tambah Timeline";
+      "Tambah Lisensi";
 
     updatePerhitunganTimeline();
 
@@ -5292,7 +5198,7 @@ function editTimeline(id) {
 
   if (!item) {
     alert(
-      "Timeline tidak ditemukan"
+      "Lisensi tidak ditemukan"
     );
 
     return;
@@ -5330,7 +5236,7 @@ function editTimeline(id) {
   document.getElementById(
     "timelineModalTitle"
   ).textContent =
-    "Edit Timeline";
+    "Edit Lisensi";
 
   updatePerhitunganTimeline();
 
@@ -5417,7 +5323,7 @@ timelineForm?.addEventListener(
       if (!response.ok) {
         throw new Error(
           result.error ||
-          "Gagal menyimpan Timeline"
+          "Gagal menyimpan lisensi"
         );
       }
 
@@ -5443,7 +5349,7 @@ timelineForm?.addEventListener(
 async function hapusTimeline(id) {
   if (
     !confirm(
-      "Hapus Timeline ini?"
+      "Hapus lisensi ini?"
     )
   ) {
     return;
@@ -5464,7 +5370,7 @@ async function hapusTimeline(id) {
     if (!response.ok) {
       throw new Error(
         result.error ||
-        "Gagal menghapus Timeline"
+        "Gagal menghapus lisensi"
       );
     }
 
@@ -5909,6 +5815,7 @@ async function editDokumenPartner(id) {
 
     if (option) {
       namaSelect.value = option.value;
+      namaSelect.dispatchEvent(new Event("change"));
     }
 
     // NOMOR DOKUMEN
@@ -6630,34 +6537,67 @@ async function hapusTermin(id) {
 // DOKUMEN
 // ======================================================
 
-function renderDokumen(klien) {
+// Urutan flag mengikuti pilihan di Master Dokumen; flag lain menyusul
+// berurutan abjad, lalu dokumen yang kodenya tidak ada di master.
+const URUTAN_FLAG_DOKUMEN = ["admin", "teknis", "pembayaran"];
+const FLAG_DOKUMEN_KOSONG = "Tanpa Flag";
 
-  const container =
-    document.getElementById(
-      "dokumenContainer"
-    );
+function kunciFlagDokumen(flag) {
+  return String(flag || "").trim().toLowerCase();
+}
 
-  if (!container) return;
+function cariMasterDokumenKlien(namaDokumen) {
+  const nama = String(namaDokumen || "").trim();
+  if (!nama) return null;
+  // Data lama bisa berbentuk "KODE - Deskripsi"; cocokkan kodenya.
+  const kode = (nama.includes(" - ") ? nama.split(" - ")[0] : nama).trim().toLowerCase();
+  return masterDokumenData.find(item =>
+    ambilKodeMasterDokumen(item).toLowerCase() === kode
+  ) || null;
+}
 
-  const daftarDokumen =
-    Array.isArray(klien?.dokumen)
-      ? klien.dokumen
-      : [];
+function namaFlagDokumen(flag) {
+  const teks = String(flag || "").trim();
+  return teks ? teks.charAt(0).toUpperCase() + teks.slice(1) : FLAG_DOKUMEN_KOSONG;
+}
 
-  if (daftarDokumen.length === 0) {
+function kelasFlagDokumen(flag) {
+  const kunci = kunciFlagDokumen(flag);
+  return URUTAN_FLAG_DOKUMEN.includes(kunci) ? `flag-${kunci}` : "flag-lain";
+}
 
-    container.innerHTML = `
-      <div class="empty">
-        Belum ada dokumen.
-      </div>
-    `;
+function kelompokkanDokumenKlien(daftarDokumen) {
+  const grup = new Map();
+  const tambahGrup = flag => {
+    const kunci = kunciFlagDokumen(flag);
+    if (!grup.has(kunci)) grup.set(kunci, { flag: namaFlagDokumen(flag), dokumen: [] });
+    return grup.get(kunci);
+  };
 
-    return;
-  }
+  // Flag yang ada di master selalu tampil, walau belum ada dokumennya.
+  masterDokumenData.forEach(item => {
+    if (kunciFlagDokumen(item?.flag)) tambahGrup(item.flag);
+  });
+  daftarDokumen.forEach(item => {
+    tambahGrup(cariMasterDokumenKlien(item.nama_dokumen)?.flag).dokumen.push(item);
+  });
 
-  container.innerHTML =
-    daftarDokumen
-      .map(item => {
+  const posisi = kunci => {
+    if (!kunci) return [2, ""];
+    const i = URUTAN_FLAG_DOKUMEN.indexOf(kunci);
+    return i >= 0 ? [0, String(i)] : [1, kunci];
+  };
+  return [...grup.entries()]
+    .filter(([kunci, isi]) => kunci || isi.dokumen.length > 0)
+    .sort(([a], [b]) => {
+      const [ga, ka] = posisi(a);
+      const [gb, kb] = posisi(b);
+      return ga - gb || ka.localeCompare(kb, "id-ID");
+    })
+    .map(([, isi]) => isi);
+}
+
+function htmlDokumenKlienItem(item) {
 
         const dokumenId =
           Number(item.id);
@@ -6807,10 +6747,110 @@ function renderDokumen(klien) {
           </div>
         `;
 
-      })
-      .join("");
+}
+
+function renderDokumen(klien) {
+
+  const container =
+    document.getElementById(
+      "dokumenContainer"
+    );
+
+  if (!container) return;
+
+  const daftarDokumen =
+    Array.isArray(klien?.dokumen)
+      ? klien.dokumen
+      : [];
+
+  const grup = kelompokkanDokumenKlien(daftarDokumen);
+
+  if (daftarDokumen.length === 0 && grup.length === 0) {
+
+    container.innerHTML = `
+      <div class="empty">
+        Belum ada dokumen.
+      </div>
+    `;
+
+    if (syaratDokumenState.dimuat) renderSyaratDokumen();
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="dokumen-flag-grid">
+      ${grup.map(({ flag, dokumen }, index) => {
+        const kunci = kunciFlagDokumen(flag) || "__tanpa_flag__";
+        const ciut = flagDokumenDiciutkan.has(kunci);
+        const idIsi = `dokumenFlagIsi${index}`;
+        return `
+        <section class="dokumen-flag-group ${kelasFlagDokumen(flag)}${ciut ? " is-ciut" : ""}" aria-label="Dokumen ${escapeHtml(flag)}">
+          <button type="button" class="dokumen-flag-header" data-flag-dokumen="${escapeHtml(kunci)}"
+            aria-expanded="${ciut ? "false" : "true"}" aria-controls="${idIsi}"
+            title="${ciut ? "Tampilkan" : "Sembunyikan"} dokumen ${escapeHtml(flag)}">
+            <span class="dokumen-flag-judul">
+              <span class="dokumen-flag-chevron" aria-hidden="true"></span>
+              <span class="dokumen-flag-badge">${escapeHtml(flag)}</span>
+            </span>
+            <span class="dokumen-flag-count">${dokumen.length} dokumen</span>
+          </button>
+          <div class="dokumen-flag-isi" id="${idIsi}"${ciut ? " hidden" : ""}>
+          ${
+            dokumen.length
+              ? `<div class="dokumen-flag-list">${dokumen.map(htmlDokumenKlienItem).join("")}</div>`
+              : `<div class="dokumen-flag-empty">Belum ada dokumen ${escapeHtml(flag)}.</div>`
+          }
+          </div>
+        </section>
+      `;
+      }).join("")}
+    </div>
+  `;
+
+  // Status Syarat Dokumen bergantung pada Dokumen Klien.
+  if (syaratDokumenState.dimuat) renderSyaratDokumen();
 
 }
+
+// Grup flag yang diciutkan diingat per browser (hanya kenyamanan tampilan).
+const KUNCI_FLAG_DOKUMEN_CIUT = "detailProyek.dokumenFlagCiut";
+
+const flagDokumenDiciutkan = new Set((() => {
+  try {
+    const data = JSON.parse(localStorage.getItem(KUNCI_FLAG_DOKUMEN_CIUT) || "[]");
+    return Array.isArray(data) ? data.map(String) : [];
+  } catch {
+    return [];
+  }
+})());
+
+function simpanFlagDokumenDiciutkan() {
+  try {
+    localStorage.setItem(KUNCI_FLAG_DOKUMEN_CIUT, JSON.stringify([...flagDokumenDiciutkan]));
+  } catch {
+    // Penyimpanan diblokir: status ciut hanya berlaku sampai halaman dimuat ulang.
+  }
+}
+
+document.getElementById("dokumenContainer")?.addEventListener("click", event => {
+  const tombol = event.target.closest(".dokumen-flag-header[data-flag-dokumen]");
+  if (!tombol) return;
+
+  const group = tombol.closest(".dokumen-flag-group");
+  const isi = group?.querySelector(".dokumen-flag-isi");
+  const kunci = tombol.dataset.flagDokumen;
+  const ciut = !group.classList.contains("is-ciut");
+  const flag = tombol.querySelector(".dokumen-flag-badge")?.textContent || "";
+
+  group.classList.toggle("is-ciut", ciut);
+  if (isi) isi.hidden = ciut;
+  tombol.setAttribute("aria-expanded", String(!ciut));
+  tombol.title = `${ciut ? "Tampilkan" : "Sembunyikan"} dokumen ${flag}`;
+
+  if (ciut) flagDokumenDiciutkan.add(kunci);
+  else flagDokumenDiciutkan.delete(kunci);
+  simpanFlagDokumenDiciutkan();
+});
 
 
 // ======================================================
@@ -7862,6 +7902,7 @@ activePartnerDokumenUploadId =
 
         namaSelect.value =
           option.value;
+        namaSelect.dispatchEvent(new Event("change"));
 
       } else {
 
@@ -8342,34 +8383,21 @@ const nilaiFinalPartner =
               </div>
             </div>
 
-            <div class="partner-sub-section">
-              <div class="partner-sub-header">
-                <div>
-                  <div class="partner-sub-title">
-                    Termin Pembayaran
-                  </div>
-
-                  <div class="partner-sub-description">
-                    Termin pembayaran partner
-                  </div>
-                </div>
-
+            <section class="termin-panel" aria-labelledby="terminPartnerTitle-${Number(item.proyek_partner_id)}">
+              <header class="termin-panel-header">
+                <h3 id="terminPartnerTitle-${Number(item.proyek_partner_id)}">Termin Pembayaran</h3>
                 <button
                   type="button"
-                  class="btn btn-secondary"
-                  onclick="
-                    tambahTerminPartner(
-                      ${item.proyek_partner_id}
-                    )
-                  "
+                  class="termin-button is-primary"
+                  onclick="tambahTerminPartner(${Number(item.proyek_partner_id)})"
                 >
                   + Tambah Termin
                 </button>
-              </div>
+              </header>
 
               ${buatToolbarExcelTermin("partner", item.proyek_partner_id, item.termin)}
               ${terminHtml}
-            </div>
+            </section>
 
             <div class="partner-sub-section">
               <div class="partner-sub-header">
@@ -8412,172 +8440,48 @@ const nilaiFinalPartner =
 // TERMIN PARTNER
 // ======================================================
 
-function renderTerminPartner(
-  termin = [],
-  nilaiFinal = 0
-) {
+function renderTerminPartner(termin = [], nilaiFinal = 0) {
   if (!Array.isArray(termin) || termin.length === 0) {
-    return `
-      <div class="empty-state">
-        Belum ada termin pembayaran partner.
-      </div>
-    `;
+    return '<p class="termin-empty">Belum ada termin pembayaran partner.</p>';
   }
 
-  const finalValue =
-    Number(nilaiFinal) || 0;
+  const nilaiFinalPartner = Number(nilaiFinal) || 0;
+  const baris = termin.map(item => {
+    let persentase = Number(item.persentase);
+    let nominal = Number(item.nominal);
+
+    if (nilaiFinalPartner > 0) {
+      if ((!Number.isFinite(nominal) || nominal <= 0) && Number.isFinite(persentase) && persentase > 0) {
+        nominal = nilaiFinalPartner * persentase / 100;
+      }
+      if ((!Number.isFinite(persentase) || persentase <= 0) && Number.isFinite(nominal) && nominal > 0) {
+        persentase = nominal / nilaiFinalPartner * 100;
+      }
+    }
+
+    const teksPersentase = Number.isFinite(persentase) && persentase > 0 ? `${persentase.toFixed(2)}%` : "—";
+    const teksNominal = Number.isFinite(nominal) && nominal > 0 ? rupiah(nominal) : rupiah(0);
+    return buatBarisTerminPembayaran(item, teksPersentase, teksNominal, true);
+  });
 
   return `
-    <div class="table-wrapper">
-      <table>
-        <thead>
-          <tr>
-            <th>Termin</th>
-            <th>Persentase</th>
-            <th>Nominal</th>
-            <th>Status</th>
-            <th>Tanggal Tagihan</th>
-            <th>Tanggal Bayar</th>
-            <th>Syarat Pembayaran</th>
-            <th>Aksi</th>
+    <div class="termin-table-wrap" role="region" aria-label="Daftar termin partner" tabindex="0">
+      <table class="termin-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col">Termin</th>
+            <th scope="col" class="termin-number">Persentase</th>
+            <th scope="col" class="termin-number">Nominal</th>
+            <th scope="col">Status</th>
+            <th scope="col">Tanggal Tagihan</th>
+            <th scope="col">Tanggal Bayar</th>
+            <th scope="col">Syarat Pembayaran</th>
+            <th scope="col">Aksi</th>
           </tr>
         </thead>
-
-        <tbody>
-          ${termin.map(item => {
-            let persentase =
-              Number(item.persentase);
-
-            let nominal =
-              Number(item.nominal);
-
-            if (
-              (!Number.isFinite(nominal) ||
-                nominal <= 0) &&
-              Number.isFinite(persentase) &&
-              persentase > 0 &&
-              finalValue > 0
-            ) {
-              nominal =
-                finalValue *
-                persentase /
-                100;
-            }
-
-            if (
-              (!Number.isFinite(persentase) ||
-                persentase <= 0) &&
-              Number.isFinite(nominal) &&
-              nominal > 0 &&
-              finalValue > 0
-            ) {
-              persentase =
-                nominal /
-                finalValue *
-                100;
-            }
-
-            const status =
-              item.status_pembayaran ||
-              "Belum Dibayar";
-
-            const statusClass =
-              status === "Dibayar"
-                ? "status-dibayar"
-                : status === "Proses"
-                ? "status-proses"
-                : "status-belum-dibayar";
-
-            return `
-              <tr>
-                <td>
-                  ${escapeHtml(
-                    item.nama_termin || "-"
-                  )}
-                </td>
-
-                <td>
-                  ${
-                    Number.isFinite(persentase) &&
-                    persentase > 0
-                      ? `${persentase.toFixed(2)}%`
-                      : "-"
-                  }
-                </td>
-
-                <td>
-                  ${
-                    Number.isFinite(nominal) &&
-                    nominal > 0
-                      ? rupiah(nominal)
-                      : "Rp 0"
-                  }
-                </td>
-
-                <td>
-                  <span class="status-badge ${statusClass}">
-                    ${escapeHtml(status)}
-                  </span>
-                </td>
-
-                <td>
-                  ${
-                    item.tanggal_jatuh_tempo
-                      ? tanggal(
-                      item.tanggal_jatuh_tempo
-                    )
-                      : "-"
-                  }
-                </td>
-
-                <td>
-                  ${
-                    item.tanggal_bayar
-                      ? tanggal(
-                          item.tanggal_bayar
-                        )
-                      : "-"
-                  }
-                </td>
-
-                <td>
-                  ${escapeHtml(
-                    item.syarat_pembayaran ||
-                    "-"
-                  )}
-                </td>
-
-                <td>
-                  <div class="action-buttons">
-                    <button
-                      type="button"
-                      class="btn btn-secondary"
-                      onclick="editTerminPartner(${Number(
-                        item.id
-                      )})"
-                    >
-                      Edit
-                    </button>
-
-                    <button
-                      type="button"
-                      class="btn btn-danger"
-                      onclick="hapusTerminPartner(${Number(
-                        item.id
-                      )})"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            `;
-          }).join("")}
-        </tbody>
+        <tbody role="rowgroup">${baris.join("")}</tbody>
       </table>
-    </div>
-  `;
-  return html;
+    </div>`;
 }
 
 // ======================================================
@@ -8985,6 +8889,10 @@ editProyekButton.addEventListener(
     }
   }
 );
+
+document.getElementById("batalEditProyek")?.addEventListener("click", () => {
+  document.getElementById("editProyekModal")?.classList.remove("show");
+});
 
 // ======================================================
 // TOTAL TERMIN TRANSAKSI
@@ -10993,37 +10901,6 @@ aturInputTermin();
 
 }
 // ======================================================
-// TUTUP MODAL KETIKA KLIK AREA GELAP
-// ======================================================
-
-[
-  editProyekModal,
-  editPicModal,
-  editKlienModal,
-  editPartnerModal
-].forEach(modal => {
-
-  if (!modal) return;
-
-
-  modal.addEventListener(
-    "click",
-    event => {
-
-      if (event.target === modal) {
-
-        modal.classList.remove(
-          "show"
-        );
-
-      }
-
-    }
-  );
-
-});
-
-// ======================================================
 // SIMPAN EDIT PROYEK
 // ======================================================
 const editProyekForm =
@@ -12156,21 +12033,6 @@ document.getElementById(
 );
 
 
-taskDetailModal?.addEventListener(
-  "click",
-  event => {
-
-    if (
-      event.target ===
-      taskDetailModal
-    ) {
-      tutupTaskDetailModal();
-    }
-
-  }
-);
-
-
 taskDetailNeedFollowUp
   ?.addEventListener(
     "change",
@@ -12866,34 +12728,6 @@ if (tutupPembayaranButtonBawah) {
 }
 
 
-if (pembayaranModal) {
-  pembayaranModal.addEventListener(
-    "click",
-    event => {
-      if (
-        event.target ===
-        pembayaranModal
-      ) {
-        tutupModalPembayaran();
-      }
-    }
-  );
-}
-
-document.addEventListener(
-  "keydown",
-  event => {
-    if (
-      event.key === "Escape" &&
-      pembayaranModal
-        ?.classList
-        .contains("show")
-    ) {
-      tutupModalPembayaran();
-    }
-  }
-);
-
 // ======================================================
 // LINK UPDATE PROGRESS SESUAI PROYEK
 // ======================================================
@@ -13273,6 +13107,814 @@ console.log(
   }
 
 }
+
+// =====================================================
+// SYARAT DOKUMEN KLIEN
+// Checklist dokumen dari Master Dokumen yang wajib dilengkapi klien.
+// Terpenuhi = sudah ada Dokumen Klien dengan kode tsb. dan file-nya terunggah.
+// =====================================================
+
+const syaratDokumenState = {
+  proyekKlienId: null,
+  syarat: [],      // [{ master_dokumen_id, kode, deskripsi, flag }]
+  dimuat: false,
+  gagal: "",
+  urutanMuat: 0,
+  terminSyarat: new Map(), // termin_id -> [master_dokumen_id]
+  terminSyaratFile: new Map() // "termin_id:master_dokumen_id" -> [proyek_klien_dokumen_id]
+};
+
+const kunciSyaratFile = (terminId, masterId) => `${Number(terminId)}:${Number(masterId)}`;
+
+function simpanDataSyaratKeState(data) {
+  syaratDokumenState.syarat = Array.isArray(data?.syarat) ? data.syarat : [];
+  const peta = new Map();
+  (Array.isArray(data?.termin_syarat) ? data.termin_syarat : []).forEach(row => {
+    const id = Number(row.termin_id);
+    if (!peta.has(id)) peta.set(id, []);
+    peta.get(id).push(Number(row.master_dokumen_id));
+  });
+  syaratDokumenState.terminSyarat = peta;
+  const petaFile = new Map();
+  (Array.isArray(data?.termin_syarat_file) ? data.termin_syarat_file : []).forEach(row => {
+    const kunci = kunciSyaratFile(row.termin_id, row.master_dokumen_id);
+    if (!petaFile.has(kunci)) petaFile.set(kunci, []);
+    petaFile.get(kunci).push(Number(row.proyek_klien_dokumen_id));
+  });
+  syaratDokumenState.terminSyaratFile = petaFile;
+}
+
+// File Dokumen Klien (yang sudah diunggah) untuk sebuah syarat.
+function fileSyaratDokumen(masterId) {
+  const daftar = Array.isArray(detailData?.klien?.dokumen) ? detailData.klien.dokumen : [];
+  return daftar.filter(item =>
+    item.path_file && Number(cariMasterDokumenKlien(item.nama_dokumen)?.id) === Number(masterId)
+  );
+}
+
+// Status syarat pada sebuah termin: bila file dipilih, hanya file itu yang dihitung.
+function statusSyaratTermin(terminId, masterId) {
+  const pilihan = syaratDokumenState.terminSyaratFile.get(kunciSyaratFile(terminId, masterId)) || [];
+  if (!pilihan.length) return { ...statusSyaratDokumen(masterId), file: fileSyaratDokumen(masterId), dipilih: false };
+  const file = fileSyaratDokumen(masterId).filter(item => pilihan.includes(Number(item.id)));
+  if (file.length) {
+    return { terpenuhi: true, teks: file.length > 1 ? `${file.length} file dipilih` : "File dipilih", file, dipilih: true };
+  }
+  return { ...statusSyaratDokumen(masterId), file: [], dipilih: true };
+}
+
+function idProyekKlienAktif() {
+  const klien = detailData?.klien;
+  const id = Number(klien?.proyek_klien_id ?? klien?.id);
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+// Status setiap syarat berdasarkan Dokumen Klien yang ada saat ini.
+function statusSyaratDokumen(masterId) {
+  const daftar = Array.isArray(detailData?.klien?.dokumen) ? detailData.klien.dokumen : [];
+  const cocok = daftar.filter(item => Number(cariMasterDokumenKlien(item.nama_dokumen)?.id) === Number(masterId));
+  const denganFile = cocok.filter(item => item.path_file);
+  if (denganFile.length) return { terpenuhi: true, teks: denganFile.length > 1 ? `${denganFile.length} file diunggah` : "Sudah diunggah" };
+  if (cocok.length) return { terpenuhi: false, teks: "Tercatat, file belum diunggah", dokumenId: cocok[0].id };
+  return { terpenuhi: false, teks: "Belum ada" };
+}
+
+async function muatSyaratDokumen() {
+  const proyekKlienId = idProyekKlienAktif();
+  const urutan = ++syaratDokumenState.urutanMuat;
+  syaratDokumenState.proyekKlienId = proyekKlienId;
+  syaratDokumenState.gagal = "";
+
+  if (!proyekKlienId) {
+    simpanDataSyaratKeState({});
+    syaratDokumenState.dimuat = true;
+    renderSyaratDokumen();
+    return;
+  }
+
+  try {
+    const response = await fetch(`/api/proyek/klien/${proyekKlienId}/syarat-dokumen`, {
+      credentials: "include",
+      headers: { Accept: "application/json" },
+      cache: "no-store"
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Gagal mengambil syarat dokumen.");
+    if (urutan !== syaratDokumenState.urutanMuat) return;
+    simpanDataSyaratKeState(data);
+  } catch (error) {
+    if (urutan !== syaratDokumenState.urutanMuat) return;
+    console.error("ERROR SYARAT DOKUMEN:", error);
+    syaratDokumenState.gagal = error.message || "Gagal mengambil syarat dokumen.";
+  }
+  syaratDokumenState.dimuat = true;
+  renderSyaratDokumen();
+}
+
+function renderSyaratDokumen() {
+  isiChipSyaratTermin();
+  const container = document.getElementById("syaratDokumenContainer");
+  const tombolAtur = document.getElementById("aturSyaratDokumenButton");
+  if (!container) return;
+
+  const adaKlien = Boolean(idProyekKlienAktif());
+  if (tombolAtur) tombolAtur.disabled = !adaKlien;
+
+  if (!syaratDokumenState.dimuat) {
+    container.innerHTML = `<div class="empty">Memuat syarat dokumen...</div>`;
+    return;
+  }
+  if (!adaKlien) {
+    container.innerHTML = `<div class="empty">Tambahkan klien terlebih dahulu untuk mengatur syarat dokumen.</div>`;
+    return;
+  }
+  if (syaratDokumenState.gagal) {
+    container.innerHTML = `<div class="empty">${escapeHtml(syaratDokumenState.gagal)}</div>`;
+    return;
+  }
+
+  const syarat = syaratDokumenState.syarat;
+  if (syarat.length === 0) {
+    container.innerHTML = `<div class="empty">Belum ada syarat dokumen. Klik "Atur Syarat Dokumen" untuk memilih dari Master Dokumen.</div>`;
+    return;
+  }
+
+  // Urutkan: belum terpenuhi dulu, lalu per flag dan kode.
+  const urutFlag = flag => {
+    const i = URUTAN_FLAG_DOKUMEN.indexOf(kunciFlagDokumen(flag));
+    return i >= 0 ? i : URUTAN_FLAG_DOKUMEN.length;
+  };
+  const baris = syarat
+    .map(item => ({ item, status: statusSyaratDokumen(item.master_dokumen_id) }))
+    .sort((a, b) =>
+      Number(a.status.terpenuhi) - Number(b.status.terpenuhi) ||
+      urutFlag(a.item.flag) - urutFlag(b.item.flag) ||
+      String(a.item.kode).localeCompare(String(b.item.kode), "id-ID")
+    );
+
+  const terpenuhi = baris.filter(b => b.status.terpenuhi).length;
+  const persen = Math.round((terpenuhi / baris.length) * 100);
+  const lengkap = terpenuhi === baris.length;
+
+  container.innerHTML = `
+    <div class="syarat-ringkasan">
+      <div class="syarat-ringkasan-teks">
+        ${terpenuhi} dari ${baris.length} dokumen terpenuhi <span>(${persen}%)</span>
+      </div>
+      <div class="syarat-progress${lengkap ? " is-lengkap" : ""}" role="progressbar"
+        aria-label="Kelengkapan syarat dokumen" aria-valuemin="0" aria-valuemax="${baris.length}" aria-valuenow="${terpenuhi}">
+        <span style="width:${persen}%"></span>
+      </div>
+    </div>
+    <div class="syarat-list">
+      ${baris.map(({ item, status }) => `
+        <div class="syarat-item${status.terpenuhi ? " is-terpenuhi" : ""}">
+          <span class="syarat-ikon" aria-hidden="true">${status.terpenuhi ? "✓" : "!"}</span>
+          <div class="syarat-info">
+            <strong title="${escapeHtml(`${item.kode} - ${item.deskripsi || ""}`)}">
+              ${escapeHtml(item.deskripsi ? `${item.kode} - ${item.deskripsi}` : item.kode)}
+            </strong>
+            <div class="syarat-meta">
+              ${item.flag ? `<span class="syarat-flag ${kelasFlagDokumen(item.flag)}">${escapeHtml(namaFlagDokumen(item.flag))}</span>` : ""}
+              <span class="syarat-status-teks">${escapeHtml(status.teks)}</span>
+            </div>
+          </div>
+          ${
+            status.terpenuhi
+              ? ""
+              : status.dokumenId
+                ? `<button type="button" class="syarat-unggah" data-syarat-edit="${Number(status.dokumenId)}">Unggah File</button>`
+                : `<button type="button" class="syarat-unggah" data-syarat-unggah="${escapeHtml(item.kode)}">+ Unggah</button>`
+          }
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+// Buka form Tambah Dokumen dengan Nama Dokumen sudah terpilih.
+async function unggahDariSyarat(kodeDokumen) {
+  const tombol = document.getElementById("tambahDokumenButton");
+  const select = document.getElementById("namaDokumen");
+  if (!tombol || !select) return;
+  tombol.click();
+  for (let i = 0; i < 50; i++) {
+    const modalTerbuka = document.getElementById("dokumenModal")?.classList.contains("show");
+    const opsi = Array.from(select.options).find(option => option.value === kodeDokumen);
+    if (modalTerbuka && opsi && !select.disabled) {
+      select.value = opsi.value;
+      select.dispatchEvent(new Event("change"));
+      document.getElementById("nomorDokumen")?.focus();
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
+
+document.getElementById("syaratDokumenContainer")?.addEventListener("click", event => {
+  const unggah = event.target.closest("[data-syarat-unggah]");
+  if (unggah) {
+    unggahDariSyarat(unggah.dataset.syaratUnggah);
+    return;
+  }
+  const edit = event.target.closest("[data-syarat-edit]");
+  if (edit) editDokumenKlien(Number(edit.dataset.syaratEdit));
+});
+
+// ---------------- Syarat dokumen per termin ----------------
+
+function namaTerminKlien(id) {
+  const termin = (detailData?.klien?.termin || []).find(item => Number(item.id) === Number(id));
+  return termin?.nama_termin || `Termin #${id}`;
+}
+
+// Nama termin yang memakai sebuah syarat dokumen.
+function terminPemakaiSyarat(masterId) {
+  const nama = [];
+  syaratDokumenState.terminSyarat.forEach((daftar, terminId) => {
+    if (daftar.includes(Number(masterId))) nama.push(namaTerminKlien(terminId));
+  });
+  return nama;
+}
+
+function syaratById(masterId) {
+  return syaratDokumenState.syarat.find(item => Number(item.master_dokumen_id) === Number(masterId));
+}
+
+// Chip syarat dokumen + status di kolom Syarat Pembayaran tabel termin klien.
+function isiChipSyaratTermin() {
+  document.querySelectorAll("#terminTable [data-termin-syarat]").forEach(el => {
+    const daftar = (syaratDokumenState.terminSyarat.get(Number(el.dataset.terminSyarat)) || [])
+      .map(syaratById)
+      .filter(Boolean);
+    if (!daftar.length) {
+      el.replaceChildren();
+      el.hidden = true;
+      return;
+    }
+    const terminId = Number(el.dataset.terminSyarat);
+    const terpenuhi = daftar.filter(item => statusSyaratTermin(terminId, item.master_dokumen_id).terpenuhi).length;
+    el.hidden = false;
+    el.innerHTML = `
+      <span class="termin-syarat-ringkas${terpenuhi === daftar.length ? " is-lengkap" : ""}">
+        Dokumen ${terpenuhi}/${daftar.length}
+      </span>
+      ${daftar.map(item => {
+        const status = statusSyaratTermin(terminId, item.master_dokumen_id);
+        const namaFile = status.dipilih && status.file.length
+          ? ` (${status.file.map(f => f.nama_file_asli || f.nomor_dokumen || "file").join(", ")})`
+          : "";
+        return `<span class="termin-syarat-chip${status.terpenuhi ? " is-terpenuhi" : ""}"
+          title="${escapeHtml(`${item.kode} - ${item.deskripsi || ""}: ${status.teks}${namaFile}`)}">
+          <span aria-hidden="true">${status.terpenuhi ? "✓" : "!"}</span>${escapeHtml(item.kode)}
+          <span class="sr-only">${escapeHtml(status.teks)}</span>
+        </span>`;
+      }).join("")}
+    `;
+  });
+}
+
+// Dipanggil setiap kali modal termin dibuka.
+function siapkanSyaratTerminForm() {
+  const group = document.getElementById("terminSyaratDokumenGroup");
+  const wadah = document.getElementById("terminSyaratDokumenPilihan");
+  if (!group || !wadah) return;
+
+  // Hanya untuk termin klien.
+  const modePartner = Number(activePartnerId) > 0;
+  group.hidden = modePartner;
+  group.dataset.siap = "";
+  if (modePartner) return;
+
+  if (!syaratDokumenState.dimuat || syaratDokumenState.gagal) {
+    wadah.innerHTML = `<div class="termin-syarat-kosong">${escapeHtml(syaratDokumenState.gagal || "Syarat dokumen sedang dimuat. Tutup lalu buka kembali form ini.")}</div>`;
+    return;
+  }
+
+  const syarat = syaratDokumenState.syarat;
+  if (!syarat.length) {
+    wadah.innerHTML = `<div class="termin-syarat-kosong">Belum ada Syarat Dokumen proyek. Tambahkan lewat tombol "Atur Syarat Dokumen" terlebih dahulu.</div>`;
+    group.dataset.siap = "1";
+    return;
+  }
+
+  const terminId = Number(document.getElementById("terminId")?.value);
+  const terpilih = new Set(syaratDokumenState.terminSyarat.get(terminId) || []);
+  wadah.innerHTML = syarat.map(item => {
+    const masterId = Number(item.master_dokumen_id);
+    const status = statusSyaratDokumen(masterId);
+    const file = fileSyaratDokumen(masterId);
+    const fileTerpilih = new Set(syaratDokumenState.terminSyaratFile.get(kunciSyaratFile(terminId, masterId)) || []);
+    const dicentang = terpilih.has(masterId);
+    return `
+      <div class="termin-syarat-item">
+        <label class="termin-syarat-opsi${status.terpenuhi ? " is-terpenuhi" : ""}">
+          <input type="checkbox" data-syarat-termin value="${masterId}"${dicentang ? " checked" : ""}>
+          <span class="termin-syarat-opsi-teks">
+            <strong>${escapeHtml(item.kode)}</strong>
+            <span>${escapeHtml(item.deskripsi || "")}</span>
+          </span>
+          <span class="termin-syarat-opsi-status">${status.terpenuhi ? (file.length > 1 ? `✓ ${file.length} file` : "✓ Ada") : "Belum ada"}</span>
+        </label>
+        ${file.length > 1 ? `
+          <fieldset class="termin-syarat-file-list" data-file-untuk="${masterId}"${dicentang ? "" : " hidden"}>
+            <legend>Pilih file ${escapeHtml(item.kode)} untuk termin ini</legend>
+            ${file.map(f => `
+              <label class="termin-syarat-file">
+                <input type="checkbox" data-file-syarat="${masterId}" value="${Number(f.id)}"${fileTerpilih.has(Number(f.id)) ? " checked" : ""}>
+                <span class="termin-syarat-file-nama">${escapeHtml(f.nama_file_asli || "Dokumen")}</span>
+                <span class="termin-syarat-file-nomor">${escapeHtml(f.nomor_dokumen ? `No. ${f.nomor_dokumen}` : "")}</span>
+              </label>`).join("")}
+            <small>Kosongkan untuk memakai semua file.</small>
+          </fieldset>` : ""}
+      </div>
+    `;
+  }).join("");
+  group.dataset.siap = "1";
+}
+
+// Daftar file tampil hanya untuk syarat yang dicentang; memilih file ikut mencentang syaratnya.
+document.getElementById("terminSyaratDokumenPilihan")?.addEventListener("change", event => {
+  const input = event.target;
+  const wadah = event.currentTarget;
+  if (input.matches("[data-syarat-termin]")) {
+    const daftar = wadah.querySelector(`[data-file-untuk="${input.value}"]`);
+    if (daftar) daftar.hidden = !input.checked;
+  } else if (input.matches("[data-file-syarat]") && input.checked) {
+    const syarat = wadah.querySelector(`[data-syarat-termin][value="${input.dataset.fileSyarat}"]`);
+    if (syarat) syarat.checked = true;
+  }
+});
+
+// null bila pilihan tidak perlu disimpan (termin partner / data belum siap).
+// Hasil: { master: [master_dokumen_id], file: { [master_dokumen_id]: [dokumen_id] } }
+function bacaPilihanSyaratTermin() {
+  const group = document.getElementById("terminSyaratDokumenGroup");
+  if (!group || group.hidden || group.dataset.siap !== "1") return null;
+  const master = Array.from(group.querySelectorAll("[data-syarat-termin]:checked")).map(input => Number(input.value));
+  const file = {};
+  group.querySelectorAll("[data-file-syarat]:checked").forEach(input => {
+    const masterId = Number(input.dataset.fileSyarat);
+    if (!master.includes(masterId)) return;
+    (file[masterId] ||= []).push(Number(input.value));
+  });
+  return { master, file };
+}
+
+async function simpanSyaratTermin(terminId, pilihan) {
+  if (!Number.isInteger(terminId) || terminId <= 0) {
+    throw new Error("ID termin baru tidak ditemukan. Atur syarat dokumen lewat Edit termin.");
+  }
+  const daftarId = pilihan.master;
+  // Bandingkan dengan yang tersimpan (syarat + file) agar tidak mengirim bila tidak berubah.
+  const ringkas = (master, ambilFile) => [...master].sort((a, b) => a - b)
+    .map(id => `${id}:${[...(ambilFile(id) || [])].sort((a, b) => a - b).join("|")}`).join(",");
+  const lama = ringkas(syaratDokumenState.terminSyarat.get(terminId) || [],
+    id => syaratDokumenState.terminSyaratFile.get(kunciSyaratFile(terminId, id)));
+  const baru = ringkas(daftarId, id => pilihan.file[id]);
+  if (lama === baru) return;
+
+  const response = await fetch(`/api/proyek/klien/termin/${terminId}/syarat-dokumen`, {
+    method: "PUT",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ master_dokumen_id: daftarId, file_dipilih: pilihan.file })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Gagal menyimpan syarat dokumen termin.");
+  simpanDataSyaratKeState(data);
+  renderSyaratDokumen();
+}
+
+// ---------------- Modal checklist ----------------
+
+function tampilkanErrorSyarat(pesan) {
+  const el = document.getElementById("syaratDokumenError");
+  if (!el) return;
+  el.textContent = pesan || "";
+  el.hidden = !pesan;
+}
+
+function perbaruiHitunganSyarat() {
+  const semua = Array.from(document.querySelectorAll("#syaratChecklist .syarat-opsi input"));
+  const dipilih = semua.filter(input => input.checked).length;
+  const label = document.getElementById("jumlahSyaratTerpilih");
+  if (label) label.textContent = `${dipilih} dari ${semua.length} dipilih`;
+
+  document.querySelectorAll("#syaratChecklist .syarat-grup").forEach(grup => {
+    const isi = Array.from(grup.querySelectorAll(".syarat-opsi input"));
+    const centang = isi.filter(input => input.checked).length;
+    const induk = grup.querySelector(".syarat-grup-header input");
+    if (induk) {
+      induk.checked = isi.length > 0 && centang === isi.length;
+      induk.indeterminate = centang > 0 && centang < isi.length;
+    }
+    const hitung = grup.querySelector(".syarat-grup-header small");
+    if (hitung) hitung.textContent = `${centang}/${isi.length}`;
+  });
+}
+
+function filterChecklistSyarat() {
+  const q = String(document.getElementById("cariSyaratDokumen")?.value || "").trim().toLocaleLowerCase("id-ID");
+  document.querySelectorAll("#syaratChecklist .syarat-grup").forEach(grup => {
+    let tampil = 0;
+    grup.querySelectorAll(".syarat-opsi").forEach(opsi => {
+      const cocok = !q || opsi.dataset.cari.includes(q);
+      opsi.hidden = !cocok;
+      if (cocok) tampil++;
+    });
+    grup.hidden = tampil === 0;
+  });
+  const kosong = document.getElementById("syaratChecklistKosong");
+  const adaTampil = Array.from(document.querySelectorAll("#syaratChecklist .syarat-grup")).some(grup => !grup.hidden);
+  if (kosong) kosong.hidden = adaTampil;
+}
+
+function renderChecklistSyarat(master) {
+  const container = document.getElementById("syaratChecklist");
+  if (!container) return;
+
+  const terpilih = new Set(syaratDokumenState.syarat.map(item => Number(item.master_dokumen_id)));
+  const grup = new Map();
+  master.forEach(item => {
+    const kodeItem = ambilKodeMasterDokumen(item);
+    if (!kodeItem || !Number(item.id)) return;
+    const kunci = kunciFlagDokumen(item.flag);
+    if (!grup.has(kunci)) grup.set(kunci, { flag: namaFlagDokumen(item.flag), item: [] });
+    grup.get(kunci).item.push(item);
+  });
+
+  if (grup.size === 0) {
+    container.innerHTML = `<div class="empty">Master Dokumen masih kosong. Tambahkan di menu Master Dokumen.</div>`;
+    perbaruiHitunganSyarat();
+    return;
+  }
+
+  const posisi = kunci => {
+    const i = URUTAN_FLAG_DOKUMEN.indexOf(kunci);
+    return !kunci ? [2, ""] : i >= 0 ? [0, String(i)] : [1, kunci];
+  };
+  const urut = [...grup.entries()].sort(([a], [b]) => {
+    const [ga, ka] = posisi(a);
+    const [gb, kb] = posisi(b);
+    return ga - gb || ka.localeCompare(kb, "id-ID");
+  });
+
+  container.innerHTML = urut.map(([kunci, { flag, item }], gi) => `
+    <section class="syarat-grup" aria-label="${escapeHtml(flag)}">
+      <div class="syarat-grup-header">
+        <label>
+          <input type="checkbox" data-syarat-grup="${gi}" aria-label="Pilih semua dokumen ${escapeHtml(flag)}">
+          <span class="syarat-flag ${kelasFlagDokumen(kunci)}">${escapeHtml(flag)}</span>
+        </label>
+        <small></small>
+      </div>
+      ${item
+        .slice()
+        .sort((a, b) => ambilKodeMasterDokumen(a).localeCompare(ambilKodeMasterDokumen(b), "id-ID"))
+        .map(m => {
+          const kodeM = ambilKodeMasterDokumen(m);
+          const deskripsi = ambilDeskripsiMasterDokumen(m);
+          const status = statusSyaratDokumen(m.id);
+          return `
+            <label class="syarat-opsi" data-cari="${escapeHtml(`${kodeM} ${deskripsi}`.toLocaleLowerCase("id-ID"))}">
+              <input type="checkbox" value="${Number(m.id)}"${terpilih.has(Number(m.id)) ? " checked" : ""}>
+              <span class="syarat-opsi-teks"><strong>${escapeHtml(kodeM)}</strong>${escapeHtml(deskripsi)}</span>
+              <span class="syarat-opsi-catatan">
+                ${terminPemakaiSyarat(m.id).length ? `<span class="syarat-opsi-termin">Dipakai di ${terminPemakaiSyarat(m.id).length} termin</span>` : ""}
+                ${status.terpenuhi ? `<span class="syarat-opsi-ada">✓ Sudah diunggah</span>` : ""}
+              </span>
+            </label>
+          `;
+        }).join("")}
+    </section>
+  `).join("") + `<div class="empty" id="syaratChecklistKosong" hidden>Dokumen tidak ditemukan.</div>`;
+
+  perbaruiHitunganSyarat();
+  filterChecklistSyarat();
+}
+
+async function bukaModalSyaratDokumen() {
+  if (!idProyekKlienAktif()) {
+    alert("Proyek belum memiliki klien.");
+    return;
+  }
+  const modal = document.getElementById("syaratDokumenModal");
+  const cari = document.getElementById("cariSyaratDokumen");
+  const simpan = document.getElementById("simpanSyaratDokumen");
+  if (cari) cari.value = "";
+  if (simpan) { simpan.disabled = true; simpan.textContent = "Simpan Syarat"; }
+  tampilkanErrorSyarat("");
+  document.getElementById("syaratChecklist").innerHTML = `<div class="empty">Memuat Master Dokumen...</div>`;
+  modal?.classList.add("show");
+
+  try {
+    // Ambil versi terbaru agar dokumen yang baru ditambahkan di master ikut tampil.
+    const master = await ambilMasterDokumenData(true);
+    renderChecklistSyarat(master);
+    if (simpan) simpan.disabled = false;
+    cari?.focus();
+  } catch (error) {
+    document.getElementById("syaratChecklist").innerHTML = "";
+    tampilkanErrorSyarat(error.message || "Gagal mengambil Master Dokumen.");
+  }
+}
+
+function tutupModalSyaratDokumen() {
+  document.getElementById("syaratDokumenModal")?.classList.remove("show");
+}
+
+async function simpanSyaratDokumen() {
+  const proyekKlienId = idProyekKlienAktif();
+  const tombol = document.getElementById("simpanSyaratDokumen");
+  if (!proyekKlienId || !tombol || tombol.disabled) return;
+
+  const dipilih = Array.from(document.querySelectorAll("#syaratChecklist .syarat-opsi input:checked"))
+    .map(input => Number(input.value));
+
+  const dilepas = syaratDokumenState.syarat.filter(item =>
+    !dipilih.includes(Number(item.master_dokumen_id)) && terminPemakaiSyarat(item.master_dokumen_id).length
+  );
+  if (dilepas.length) {
+    const daftar = dilepas.map(item => `- ${item.kode} (dipakai di ${terminPemakaiSyarat(item.master_dokumen_id).join(", ")})`).join("\n");
+    if (!confirm(`Syarat berikut juga akan dilepas dari termin pembayaran:\n${daftar}\n\nLanjutkan?`)) return;
+  }
+
+  tombol.disabled = true;
+  tombol.textContent = "Menyimpan...";
+  tampilkanErrorSyarat("");
+  try {
+    const response = await fetch(`/api/proyek/klien/${proyekKlienId}/syarat-dokumen`, {
+      method: "PUT",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ master_dokumen_id: dipilih })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || "Gagal menyimpan syarat dokumen.");
+    simpanDataSyaratKeState(data);
+    syaratDokumenState.gagal = "";
+    syaratDokumenState.dimuat = true;
+    renderSyaratDokumen();
+    tutupModalSyaratDokumen();
+  } catch (error) {
+    tampilkanErrorSyarat(error.message || "Gagal menyimpan syarat dokumen.");
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = "Simpan Syarat";
+  }
+}
+
+document.getElementById("aturSyaratDokumenButton")?.addEventListener("click", bukaModalSyaratDokumen);
+document.getElementById("tutupSyaratDokumen")?.addEventListener("click", tutupModalSyaratDokumen);
+document.getElementById("batalSyaratDokumen")?.addEventListener("click", tutupModalSyaratDokumen);
+document.getElementById("simpanSyaratDokumen")?.addEventListener("click", simpanSyaratDokumen);
+document.getElementById("cariSyaratDokumen")?.addEventListener("input", filterChecklistSyarat);
+
+document.getElementById("syaratChecklist")?.addEventListener("change", event => {
+  const induk = event.target.closest("[data-syarat-grup]");
+  if (induk) {
+    // Centang grup = pilih semua dokumen yang sedang tampil di flag tsb.
+    induk.closest(".syarat-grup").querySelectorAll(".syarat-opsi:not([hidden]) input").forEach(input => {
+      input.checked = induk.checked;
+    });
+  }
+  perbaruiHitunganSyarat();
+});
+
+// =====================================================
+// NAMA DOKUMEN: KETIK + SARAN
+// Select asli tetap menjadi sumber nilai (disembunyikan) agar alur
+// simpan/edit lama tidak berubah. Input ini hanya untuk mencari & memilih.
+// =====================================================
+
+const MAKS_SARAN_NAMA_DOKUMEN = 50;
+
+function initNamaDokumenSuggest() {
+  const select = document.getElementById("namaDokumen");
+  if (!select || select.dataset.suggest === "1") return;
+  select.dataset.suggest = "1";
+
+  const wrapper = document.createElement("div");
+  wrapper.className = "nama-dokumen-suggest";
+
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = "namaDokumenInput";
+  input.className = "nama-dokumen-input";
+  input.placeholder = "Ketik kode atau nama dokumen...";
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.required = true;
+  input.setAttribute("role", "combobox");
+  input.setAttribute("aria-autocomplete", "list");
+  input.setAttribute("aria-expanded", "false");
+
+  const list = document.createElement("div");
+  list.id = "namaDokumenSaran";
+  list.className = "nama-dokumen-saran";
+  list.setAttribute("role", "listbox");
+  list.hidden = true;
+  input.setAttribute("aria-controls", list.id);
+
+  select.before(wrapper);
+  wrapper.append(input, list, select);
+  select.hidden = true;
+  select.required = false;
+  select.tabIndex = -1;
+  Array.from(select.labels || []).forEach(label => { label.htmlFor = input.id; });
+
+  let hasil = [];
+  let aktif = -1;
+  // true saat select dikosongkan karena pengguna mengetik: teks jangan ditimpa.
+  let lepasDariKetikan = false;
+
+  const normal = teks => String(teks || "").trim().toLocaleLowerCase("id-ID");
+  const opsiValid = () => Array.from(select.options).filter(option => option.value);
+  const teksOpsi = option => option.textContent.trim();
+
+  function aturValiditas() {
+    const kosong = !input.value.trim();
+    input.setCustomValidity(
+      !kosong && !select.value ? "Pilih Nama Dokumen dari daftar saran." : ""
+    );
+  }
+
+  // Tampilkan teks opsi yang sedang terpilih di select.
+  function sinkron() {
+    if (lepasDariKetikan) return;
+    const option = select.selectedOptions[0];
+    input.value = option && option.value ? teksOpsi(option) : "";
+    input.disabled = select.disabled;
+    input.placeholder = select.disabled ? "Memuat dokumen..." : "Ketik kode atau nama dokumen...";
+    aturValiditas();
+  }
+
+  function tutup() {
+    list.hidden = true;
+    aktif = -1;
+    input.setAttribute("aria-expanded", "false");
+    input.removeAttribute("aria-activedescendant");
+  }
+
+  function tandaiAktif(index) {
+    const tombol = list.querySelectorAll(".nama-dokumen-opsi");
+    tombol.forEach((item, i) => item.setAttribute("aria-selected", String(i === index)));
+    aktif = index;
+    if (tombol[index]) {
+      input.setAttribute("aria-activedescendant", tombol[index].id);
+      tombol[index].scrollIntoView({ block: "nearest" });
+    } else {
+      input.removeAttribute("aria-activedescendant");
+    }
+  }
+
+  function pilih(option) {
+    select.value = option.value;
+    input.value = teksOpsi(option);
+    aturValiditas();
+    tutup();
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+
+  function render() {
+    if (input.disabled) return tutup();
+    const query = normal(input.value);
+    const terpilih = select.selectedOptions[0];
+    // Saat fokus dengan nilai yang sudah terpilih, tampilkan semua pilihan.
+    const kataKunci = terpilih?.value && normal(teksOpsi(terpilih)) === query ? "" : query;
+
+    hasil = opsiValid()
+      .map(option => {
+        const kodeOpsi = normal(option.value);
+        const teks = normal(teksOpsi(option));
+        let skor = -1;
+        if (!kataKunci) skor = 3;
+        else if (kodeOpsi === kataKunci) skor = 0;
+        else if (kodeOpsi.startsWith(kataKunci)) skor = 1;
+        else if (teks.includes(kataKunci)) skor = 2;
+        return { option, skor };
+      })
+      .filter(item => item.skor >= 0)
+      .sort((a, b) => a.skor - b.skor);
+
+    list.replaceChildren();
+    hasil.slice(0, MAKS_SARAN_NAMA_DOKUMEN).forEach(({ option }, index) => {
+      const tombol = document.createElement("button");
+      tombol.type = "button";
+      tombol.tabIndex = -1;
+      tombol.id = `namaDokumenSaran-${index}`;
+      tombol.className = "nama-dokumen-opsi";
+      tombol.setAttribute("role", "option");
+      tombol.setAttribute("aria-selected", "false");
+
+      const kodeEl = document.createElement("strong");
+      kodeEl.textContent = option.value;
+      const deskripsiEl = document.createElement("span");
+      deskripsiEl.textContent = option.dataset.deskripsi || "";
+      tombol.append(kodeEl, deskripsiEl);
+
+      const flag = cariMasterDokumenKlien(option.value)?.flag;
+      if (flag) {
+        const flagEl = document.createElement("em");
+        flagEl.className = `nama-dokumen-flag ${kelasFlagDokumen(flag)}`;
+        flagEl.textContent = namaFlagDokumen(flag);
+        tombol.append(flagEl);
+      }
+
+      // mousedown dicegah agar input tidak blur sebelum klik terjadi.
+      tombol.addEventListener("mousedown", event => event.preventDefault());
+      tombol.addEventListener("click", () => pilih(option));
+      list.appendChild(tombol);
+    });
+
+    if (hasil.length === 0 || hasil.length > MAKS_SARAN_NAMA_DOKUMEN) {
+      const pesan = document.createElement("div");
+      pesan.className = "nama-dokumen-pesan";
+      pesan.textContent = hasil.length
+        ? `Menampilkan ${MAKS_SARAN_NAMA_DOKUMEN} dari ${hasil.length} dokumen. Ketik lebih lengkap.`
+        : "Dokumen tidak ditemukan di Master Dokumen.";
+      list.appendChild(pesan);
+    }
+
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+    if (kataKunci && hasil.length) tandaiAktif(0);
+    else aktif = -1;
+  }
+
+  input.addEventListener("input", () => {
+    // Teks diubah: pilihan lama tidak berlaku sampai memilih lagi.
+    if (select.value) {
+      select.value = "";
+      lepasDariKetikan = true;
+      try {
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      } finally {
+        lepasDariKetikan = false;
+      }
+    }
+    aturValiditas();
+    render();
+  });
+  input.addEventListener("focus", render);
+  input.addEventListener("click", () => { if (list.hidden) render(); });
+
+  input.addEventListener("blur", () => {
+    // Ketikan persis sama dengan kode / "KODE - Deskripsi" dianggap memilih.
+    if (!select.value && input.value.trim()) {
+      const q = normal(input.value);
+      const cocok = opsiValid().find(option => normal(option.value) === q || normal(teksOpsi(option)) === q);
+      if (cocok) pilih(cocok);
+    }
+    tutup();
+    aturValiditas();
+  });
+
+  input.addEventListener("keydown", event => {
+    const jumlah = list.querySelectorAll(".nama-dokumen-opsi").length;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (list.hidden) render();
+      if (jumlah) tandaiAktif(aktif < jumlah - 1 ? aktif + 1 : 0);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (jumlah) tandaiAktif(aktif > 0 ? aktif - 1 : jumlah - 1);
+    } else if (event.key === "Enter") {
+      if (!list.hidden && aktif >= 0 && hasil[aktif]) {
+        event.preventDefault();
+        pilih(hasil[aktif].option);
+      }
+    } else if (event.key === "Escape") {
+      if (!list.hidden) {
+        // Tutup saran saja, jangan tutup modal.
+        event.preventDefault();
+        event.stopPropagation();
+        tutup();
+      }
+    } else if (event.key === "Tab") {
+      tutup();
+    }
+  });
+
+  select.addEventListener("change", sinkron);
+  // Opsi diisi ulang saat master dimuat (dan disabled selama memuat).
+  new MutationObserver(sinkron).observe(select, { childList: true, attributes: true, attributeFilter: ["disabled"] });
+  // form.reset() tidak memicu change; sinkronkan setelah reset selesai.
+  select.form?.addEventListener("reset", () => setTimeout(sinkron, 0));
+  // Setiap kali modal dibuka, tampilkan nilai terkini.
+  const modal = document.getElementById("dokumenModal");
+  if (modal) {
+    new MutationObserver(() => {
+      if (modal.classList.contains("show")) sinkron();
+      else tutup();
+    }).observe(modal, { attributes: true, attributeFilter: ["class"] });
+  }
+
+  sinkron();
+}
+
+initNamaDokumenSuggest();
 
 // =====================================================
 // START
@@ -13751,133 +14393,9 @@ async function mulaiDetailProyek() {
 
   button.id = "generateTerminKlienButton";
   button.type = "button";
-  button.className = anchor.className;
+  button.className = "termin-button";
   button.textContent = "Generate Termin Klien";
-
-  // ====================================================
-// RAPIKAN TOMBOL TAMBAH DAN GENERATE TERMIN
-// ====================================================
-
-const terminToolbar = anchor.parentElement;
-
-terminToolbar.classList.add(
-  "termin-klien-toolbar"
-);
-
-const terminActions =
-  document.createElement("div");
-
-terminActions.className =
-  "termin-klien-actions";
-
-anchor.before(terminActions);
-
-terminActions.append(
-  anchor,
-  button
-);
-
-
-const terminActionStyle =
-  document.createElement("style");
-
-terminActionStyle.textContent = `
-  .termin-klien-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 16px;
-  }
-
-  .termin-klien-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-left: auto;
-    flex-shrink: 0;
-  }
-
-  .termin-klien-actions #tambahTerminButton,
-  .termin-klien-actions #generateTerminKlienButton {
-    box-sizing: border-box;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: auto;
-    min-height: 42px;
-    margin: 0;
-    padding: 10px 16px;
-    border: 1px solid transparent;
-    border-radius: 10px;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    line-height: 1.4;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-      background-color .2s,
-      border-color .2s,
-      box-shadow .2s;
-  }
-
-  .termin-klien-actions #tambahTerminButton {
-    background: #f1f5f9;
-    border-color: #e2e8f0;
-    color: #334155;
-  }
-
-  .termin-klien-actions #tambahTerminButton:hover {
-    background: #e2e8f0;
-    border-color: #cbd5e1;
-  }
-
-  .termin-klien-actions #generateTerminKlienButton {
-    background: #5b43ef;
-    border-color: #5b43ef;
-    color: #ffffff;
-  }
-
-  .termin-klien-actions #generateTerminKlienButton:hover {
-    background: #4933d5;
-    border-color: #4933d5;
-  }
-
-  .termin-klien-actions button:focus-visible {
-    outline: 3px solid #c4b5fd;
-    outline-offset: 3px;
-  }
-
-  .termin-klien-actions button:disabled {
-    opacity: .6;
-    cursor: wait;
-  }
-
-  @media (max-width: 640px) {
-    .termin-klien-actions {
-      width: 100%;
-      margin-left: 0;
-    }
-
-    .termin-klien-actions #tambahTerminButton,
-    .termin-klien-actions #generateTerminKlienButton {
-      flex: 1 1 180px;
-      white-space: normal;
-    }
-  }
-`;
-
-document.head.appendChild(
-  terminActionStyle
-);
-
-
-  // ====================================================
-  // STYLE
-  // ====================================================
+  anchor.after(button);
 
   const style = document.createElement("style");
 
@@ -14476,11 +14994,6 @@ document.head.appendChild(
       if (!busy) modal.close();
     }
   );
-
-  modal.addEventListener("cancel", event => {
-    if (busy) event.preventDefault();
-  });
-
 
   // ====================================================
   // PREVIEW
@@ -15354,14 +15867,6 @@ document.head.appendChild(
     }
   );
 
-  modal.addEventListener(
-    "cancel",
-    event => {
-      if (busy) event.preventDefault();
-    }
-  );
-
-
   // ====================================================
   // PREVIEW
   // ====================================================
@@ -15510,23 +16015,6 @@ document.head.appendChild(
     })
   );
 
-
-// ======================================================
-// BATAL EDIT INFORMASI PROYEK
-// ======================================================
-
-document.addEventListener("click", event => {
-  const tombol =
-    event.target.closest("#batalEditProyek");
-
-  if (!tombol) return;
-
-  event.preventDefault();
-
-  document
-    .getElementById("editProyekModal")
-    ?.classList.remove("show");
-});
 
   // ====================================================
   // HAPUS SELURUH TERMIN PARTNER TERPILIH

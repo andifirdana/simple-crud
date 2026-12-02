@@ -31,7 +31,7 @@ function loadRoleOptions() {
   const roles = new Set(allPIC.map(pic => pic.role).filter(role => role?.trim()));
   const normalizedRoles = new Set([...roles].map(role => role.trim().toLowerCase()));
 
-  for (const role of ["PIC", "admin", "Legal"]) {
+  for (const role of ["PIC", "admin", "Legal", "Finance"]) {
     if (!normalizedRoles.has(role.toLowerCase())) roles.add(role);
   }
 

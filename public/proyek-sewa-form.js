@@ -2252,7 +2252,20 @@ function tambahProduk(
     )
     ?.addEventListener(
       "click",
-      () => {
+      async event => {
+
+        const tombol = event.currentTarget;
+        if (tombol.disabled) return;
+
+        // Cek duplikat No Req Klien sebelum order baru ditambahkan.
+        tombol.disabled = true;
+        let lolos = false;
+        try {
+          lolos = await validasiNoReqSebelumTambahOrderForm();
+        } finally {
+          tombol.disabled = false;
+        }
+        if (!lolos) return;
 
         tambahOrder(
           productItem
@@ -3806,13 +3819,23 @@ function nomorProdukForm(productItem) {
   return [...productContainer.querySelectorAll(".product-item")].indexOf(productItem) + 1;
 }
 
-// Cek semua No Req Klien yang dipakai lebih dari satu order di form,
-// tandai seluruh inputnya, lalu tampilkan daftarnya sekaligus.
-function cekDuplikatNoReqForm() {
+function hapusTandaDuplikatNoReqForm() {
   productContainer.querySelectorAll(".noReqKlien.is-duplikat").forEach(input => {
     input.classList.remove("is-duplikat");
     input.removeAttribute("aria-invalid");
   });
+}
+
+function tandaiDuplikatNoReqForm(input) {
+  input.classList.add("is-duplikat");
+  input.setAttribute("aria-invalid", "true");
+}
+
+// Cek semua No Req Klien yang dipakai lebih dari satu order di form,
+// tandai seluruh inputnya, lalu kembalikan pesan berisi daftarnya sekaligus.
+// hanyaKunci: batasi pengecekan ke satu nomor (dipakai saat input berubah).
+function pesanDuplikatNoReqForm(hanyaKunci = null) {
+  hapusTandaDuplikatNoReqForm();
 
   const indeks = new Map();
   productContainer.querySelectorAll(".product-item").forEach(productItem => {
@@ -3827,13 +3850,12 @@ function cekDuplikatNoReqForm() {
     });
   });
 
-  const grup = [...indeks.values()].filter(entri => entri.lokasi.length > 1);
-  if (grup.length === 0) return;
+  const grup = [...indeks.entries()]
+    .filter(([kunci, entri]) => entri.lokasi.length > 1 && (!hanyaKunci || kunci === hanyaKunci))
+    .map(([, entri]) => entri);
+  if (grup.length === 0) return null;
 
-  grup.forEach(entri => entri.lokasi.forEach(({ input }) => {
-    input.classList.add("is-duplikat");
-    input.setAttribute("aria-invalid", "true");
-  }));
+  grup.forEach(entri => entri.lokasi.forEach(({ input }) => tandaiDuplikatNoReqForm(input)));
   tampilkanKontrolForm(grup[0].lokasi[1].input);
   grup[0].lokasi[1].input.focus();
 
@@ -3843,10 +3865,85 @@ function cekDuplikatNoReqForm() {
   );
   if (grup.length > maks) baris.push(`- ...dan ${grup.length - maks} nomor lainnya`);
 
-  throw new Error(
-    `No Req Klien harus unik di semua produk dan order. ${grup.length} nomor dipakai lebih dari satu order:\n${baris.join("\n")}`
-  );
+  return `No Req Klien harus unik di semua produk dan order. ${grup.length} nomor dipakai lebih dari satu order:\n${baris.join("\n")}`;
 }
+
+// Pengaman terakhir saat simpan.
+function cekDuplikatNoReqForm() {
+  const pesan = pesanDuplikatNoReqForm();
+  if (pesan) throw new Error(pesan);
+}
+
+// Tanya server No Req Klien mana yang sudah dipakai proyek sewa lain.
+// Jika server tidak bisa dihubungi, pengecekan dilewati (simpan tetap memeriksa ulang).
+async function pesanNoReqProyekLainForm(daftarInput) {
+  const terisi = daftarInput.filter(input => String(input?.value ?? "").trim());
+  const nomor = [...new Set(terisi.map(input => input.value.trim()))];
+  if (nomor.length === 0) return null;
+  try {
+    const response = await fetch("/api/proyek-sewa/order/cek-no-req", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nomor, proyek_sewa_id: proyekSewaId || null })
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!Array.isArray(data?.konflik) || data.konflik.length === 0) return null;
+
+    const bentrok = new Set(data.konflik.map(item => kunciNoReqForm(item.nomor)));
+    const kena = terisi.filter(input => bentrok.has(kunciNoReqForm(input.value)));
+    kena.forEach(tandaiDuplikatNoReqForm);
+    if (kena[0]) {
+      tampilkanKontrolForm(kena[0]);
+      kena[0].focus();
+    }
+    return data.pesan;
+  } catch (error) {
+    console.warn("Cek No Req Klien ke server dilewati:", error);
+    return null;
+  }
+}
+
+const JUDUL_NO_REQ_SAMA_FORM = "No Req Klien tidak boleh sama";
+const JUDUL_NO_REQ_DIPAKAI_FORM = "No Req Klien sudah dipakai";
+
+// Dipanggil sebelum order baru ditambahkan: semua No Req Klien di form harus
+// unik dan belum dipakai proyek lain. Mengembalikan false bila ada bentrok.
+async function validasiNoReqSebelumTambahOrderForm() {
+  const pesanLokal = pesanDuplikatNoReqForm();
+  if (pesanLokal) {
+    tampilkanPesanForm(pesanLokal, JUDUL_NO_REQ_SAMA_FORM);
+    return false;
+  }
+  const pesanServer = await pesanNoReqProyekLainForm([...productContainer.querySelectorAll(".noReqKlien")]);
+  if (pesanServer) {
+    tampilkanPesanForm(pesanServer, JUDUL_NO_REQ_DIPAKAI_FORM);
+    return false;
+  }
+  return true;
+}
+
+// Cek langsung begitu No Req Klien selesai diisi pada sebuah order.
+let urutanCekNoReqForm = 0;
+productContainer?.addEventListener("change", async event => {
+  const input = event.target;
+  if (!input.classList?.contains("noReqKlien")) return;
+  const kunci = kunciNoReqForm(input.value);
+  if (!kunci) return;
+
+  const pesanLokal = pesanDuplikatNoReqForm(kunci);
+  if (pesanLokal) {
+    tampilkanPesanForm(pesanLokal, JUDUL_NO_REQ_SAMA_FORM);
+    return;
+  }
+  const urutan = ++urutanCekNoReqForm;
+  const pesanServer = await pesanNoReqProyekLainForm([input]);
+  // Abaikan hasil lama jika nomor sudah diubah lagi sementara menunggu server.
+  if (pesanServer && urutan === urutanCekNoReqForm && kunciNoReqForm(input.value) === kunci) {
+    tampilkanPesanForm(pesanServer, JUDUL_NO_REQ_DIPAKAI_FORM);
+  }
+});
 
 productContainer?.addEventListener("input", event => {
   if (event.target.classList?.contains("is-duplikat")) {
@@ -4331,12 +4428,13 @@ function nomorDariBarisPesan(baris) {
   return baris.replace(/(?::\s.*| \((?:\d+ order|proyek sewa .*)\))$/, "").trim();
 }
 
-function tampilkanPesanForm(pesan) {
+function tampilkanPesanForm(pesan, judul = "Proyek Sewa belum tersimpan") {
   const dialog = document.getElementById("dialogPesanForm");
   if (!dialog || typeof dialog.showModal !== "function") {
     alert(pesan);
     return;
   }
+  document.getElementById("dialogPesanFormTitle").textContent = judul;
   pesanFormTerakhir = String(pesan);
   const baris = pesanFormTerakhir.split("\n");
   const daftar = baris.filter(teks => teks.startsWith("- ")).map(teks => teks.slice(2));

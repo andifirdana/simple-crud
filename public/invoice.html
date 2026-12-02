@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Request Invoice - Bisboard</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/invoice.css?v=hapus-modal-1">
+</head>
+<body class="invoice-body">
+  <div class="app-layout">
+    <div id="sidebarContainer"></div>
+
+    <main class="main-content invoice-page">
+      <div class="invoice-container">
+        <header class="invoice-header">
+          <h1>Request Invoice</h1>
+          <p>Termin yang sudah di-Req INV dari Detail Proyek. Kelola invoice dan periksa kelengkapan dokumennya.</p>
+        </header>
+
+        <dl class="invoice-summary" aria-label="Ringkasan invoice" aria-live="polite">
+          <div class="invoice-stat is-total">
+            <dt>Total Termin</dt>
+            <dd id="ringkasTotal">—</dd>
+          </div>
+          <div class="invoice-stat is-complete">
+            <dt>Invoice Sudah Diunggah</dt>
+            <dd id="ringkasSudah">—</dd>
+          </div>
+          <div class="invoice-stat is-pending">
+            <dt>Invoice Belum Diunggah</dt>
+            <dd id="ringkasBelum">—</dd>
+          </div>
+        </dl>
+
+        <section class="invoice-workspace" aria-labelledby="invoiceListTitle">
+          <header class="invoice-workspace-header">
+            <h2 id="invoiceListTitle">Daftar Termin</h2>
+
+            <div class="invoice-filters" role="search" aria-label="Filter termin">
+              <label class="invoice-filter">
+                <span>Pencarian</span>
+                <span class="invoice-search">
+                  <span class="invoice-search-icon" aria-hidden="true"></span>
+                  <input id="cariInvoice" type="search" placeholder="Cari proyek, klien, atau termin…" maxlength="200" autocomplete="off">
+                </span>
+              </label>
+
+              <label class="invoice-filter">
+                <span>Status Pembayaran</span>
+                <select id="filterStatus">
+                  <option value="">Semua Status</option>
+                  <option value="Req INV">Req INV</option>
+                  <option value="Proses">Proses</option>
+                  <option value="Dibayar">Dibayar</option>
+                </select>
+              </label>
+
+              <label class="invoice-filter">
+                <span>Dokumen Invoice</span>
+                <select id="filterInvoice">
+                  <option value="">Semua Invoice</option>
+                  <option value="belum">Belum Diunggah</option>
+                  <option value="sudah">Sudah Diunggah</option>
+                </select>
+              </label>
+
+              <button type="button" id="resetInvoice" class="invoice-control" disabled>Reset Filter</button>
+            </div>
+          </header>
+
+          <div id="invoiceNotice" class="invoice-notice" role="status"></div>
+          <div class="invoice-table-region" id="invoiceTableRegion">
+            <table class="invoice-table" role="table" aria-labelledby="invoiceListTitle">
+              <colgroup>
+                <col class="invoice-col-project">
+                <col class="invoice-col-value">
+                <col class="invoice-col-dates">
+                <col class="invoice-col-requirements">
+                <col class="invoice-col-file">
+              </colgroup>
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th scope="col" role="columnheader">Proyek, Klien &amp; Termin</th>
+                  <th scope="col" role="columnheader">Pembayaran</th>
+                  <th scope="col" role="columnheader">Jadwal</th>
+                  <th scope="col" role="columnheader">Syarat</th>
+                  <th scope="col" role="columnheader">Invoice</th>
+                </tr>
+              </thead>
+              <tbody id="invoiceTable" role="rowgroup">
+                <tr role="row">
+                  <td role="cell" colspan="5" class="invoice-empty"><p role="status">Memuat data termin…</p></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <nav class="invoice-pagination" id="pagination" aria-label="Navigasi halaman termin" hidden>
+            <p class="pagination-info" id="paginationInfo"></p>
+            <div class="pagination-buttons" id="paginationButtons"></div>
+          </nav>
+        </section>
+
+        <dialog class="invoice-dialog" id="dialogInvoice" aria-labelledby="dialogInvoiceJudul" aria-describedby="dialogInvoiceKonteks">
+          <form id="formInvoice" class="invoice-dialog-form">
+            <header class="invoice-dialog-header">
+              <div>
+                <h2 id="dialogInvoiceJudul">Unggah Invoice</h2>
+                <p id="dialogInvoiceKonteks"></p>
+              </div>
+              <button type="button" class="invoice-control invoice-dialog-close" data-tutup-dialog aria-label="Tutup dialog">&times;</button>
+            </header>
+
+            <div class="invoice-dialog-fields">
+              <label class="invoice-filter">
+                <span>Nama Dokumen</span>
+                <input type="text" id="namaDokumenInvoice" readonly aria-describedby="namaDokumenInvoiceBantuan">
+                <small class="invoice-field-note" id="namaDokumenInvoiceBantuan">Terisi otomatis dari Master Dokumen. Invoice juga disimpan ke Dokumen Klien proyek ini.</small>
+              </label>
+              <label class="invoice-filter">
+                <span>Nomor Dokumen</span>
+                <input type="text" id="nomorDokumenInvoice" name="nomor_dokumen" required>
+              </label>
+              <label class="invoice-filter invoice-upload-field">
+                <span>File Invoice <span id="fileWajib" aria-hidden="true">*</span></span>
+                <input type="file" id="fileInvoice" name="file_invoice" aria-describedby="fileInvoiceBantuan" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png">
+                <small id="fileInvoiceBantuan"></small>
+              </label>
+              <p id="dialogInvoiceError" class="invoice-dialog-error" role="alert" hidden></p>
+            </div>
+
+            <footer class="invoice-dialog-actions">
+              <button type="button" class="invoice-control" data-tutup-dialog>Batal</button>
+              <button type="submit" class="invoice-control is-primary" id="simpanInvoice">Simpan</button>
+            </footer>
+          </form>
+        </dialog>
+
+        <dialog class="invoice-dialog" id="dialogTanggal" aria-labelledby="dialogTanggalJudul" aria-describedby="dialogTanggalKonteks">
+          <form id="formTanggal" class="invoice-dialog-form">
+            <header class="invoice-dialog-header">
+              <div>
+                <h2 id="dialogTanggalJudul">Ubah Tanggal</h2>
+                <p id="dialogTanggalKonteks"></p>
+              </div>
+              <button type="button" class="invoice-control invoice-dialog-close" data-tutup-tanggal aria-label="Tutup dialog">&times;</button>
+            </header>
+
+            <div class="invoice-dialog-fields">
+              <label class="invoice-filter">
+                <span>Tanggal Tagihan</span>
+                <input type="date" id="tanggalTagihanInvoice">
+              </label>
+              <label class="invoice-filter">
+                <span>Tanggal Bayar</span>
+                <input type="date" id="tanggalBayarInvoice">
+              </label>
+              <p class="invoice-field-note" id="statusTanggalInvoice" role="status"></p>
+              <p id="dialogTanggalError" class="invoice-dialog-error" role="alert" hidden></p>
+            </div>
+
+            <footer class="invoice-dialog-actions">
+              <button type="button" class="invoice-control" data-tutup-tanggal>Batal</button>
+              <button type="submit" class="invoice-control is-primary" id="simpanTanggal">Simpan</button>
+            </footer>
+          </form>
+        </dialog>
+
+        <dialog class="invoice-dialog invoice-dialog-danger" id="dialogHapus" role="alertdialog"
+          aria-labelledby="dialogHapusJudul" aria-describedby="dialogHapusPesan">
+          <form id="formHapus" class="invoice-dialog-form">
+            <header class="invoice-dialog-header">
+              <div>
+                <h2 id="dialogHapusJudul">Hapus Dokumen Invoice?</h2>
+                <p id="dialogHapusKonteks"></p>
+              </div>
+              <button type="button" class="invoice-control invoice-dialog-close" data-tutup-hapus aria-label="Tutup dialog">&times;</button>
+            </header>
+
+            <div class="invoice-dialog-fields">
+              <div class="invoice-hapus-file" id="dialogHapusFile"></div>
+              <p class="invoice-hapus-pesan" id="dialogHapusPesan">
+                Salinannya di Dokumen Klien proyek juga akan dihapus. Tindakan ini tidak bisa dibatalkan.
+              </p>
+              <p id="dialogHapusError" class="invoice-dialog-error" role="alert" hidden></p>
+            </div>
+
+            <footer class="invoice-dialog-actions">
+              <button type="button" class="invoice-control" data-tutup-hapus id="batalHapus">Batal</button>
+              <button type="submit" class="invoice-control is-danger" id="konfirmasiHapus">Hapus Invoice</button>
+            </footer>
+          </form>
+        </dialog>
+      </div>
+    </main>
+  </div>
+
+  <script src="/layout.js"></script>
+  <script src="/sidebar.js"></script>
+  <script src="/invoice.js?v=hapus-modal-1"></script>
+</body>
+</html>

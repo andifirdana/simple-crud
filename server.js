@@ -2,6 +2,8 @@
 const path = require("path");
 const pool = require("./db");
 const masterMenuApi = require("./master-menu-api");
+const { halamanPendapatan2, menuFinance, userAdalahFinance, batasiAksesFinance } = require("./akses-finance");
+const { statusTerminKlien, siapkanKolomReqInv, daftarRuteReqInv } = require("./termin-klien-status");
 const express = require("express");
 const session = require("express-session");
 const bcrypt = require("bcrypt");
@@ -74,7 +76,9 @@ function userAdalahLegal(user) {
 }
 
 function halamanSetelahLogin(user) {
-  return userAdalahLegal(user) ? halamanKontrak : "/dashboard.html";
+  if (userAdalahLegal(user)) return halamanKontrak;
+  if (userAdalahFinance(user)) return halamanPendapatan2;
+  return "/dashboard.html";
 }
 
 app.use((req, res, next) => {
@@ -101,6 +105,8 @@ app.use((req, res, next) => {
 
   return res.status(403).json({ error: "Role Legal hanya dapat mengakses modul Kontrak." });
 });
+
+app.use(batasiAksesFinance);
 
 // Payload Simpan Produk & Order dapat memuat hasil impor Excel.
 app.put("/api/proyek-sewa/:id/produk", produkSewaRequireLogin, express.json({ limit: "20mb" }));
@@ -1032,7 +1038,6 @@ async function validasiAksesProyek(
 // MENU
 // ======================================================
 const halamanProyeksiPendapatan = "/proyeksi-pendapatan.html";
-const halamanPendapatan2 = "/pendapatan2.html";
 
 app.get('/api/menu',
    wajibLogin, 
@@ -1040,6 +1045,7 @@ app.get('/api/menu',
   if (userAdalahLegal(req.session.user)) {
     return res.json([{ nama_menu: "Kontrak", kode_menu: "kontrak", url: halamanKontrak }]);
   }
+  if (userAdalahFinance(req.session.user)) return res.json(menuFinance);
 
   try {
     const result = await pool.query(`
@@ -8795,10 +8801,35 @@ app.get(
                 ) * 100
 
               ELSE 0
-            END AS margin_persen
+            END AS margin_persen,
+
+            COALESCE(dokumen_proyek.nomor_dokumen_proyek, ARRAY[]::text[]) AS nomor_dokumen_proyek
 
 
           FROM public.proyek p
+
+          LEFT JOIN LATERAL (
+            SELECT ARRAY_AGG(DISTINCT dokumen.kode || ' ' || dokumen.nomor) AS nomor_dokumen_proyek
+            FROM (
+              SELECT
+                SUBSTRING(UPPER(BTRIM(berkas.nama_dokumen)) FROM '^(PKS|PO|RFQ|TOR|SPK)($|[^[:alnum:]])') AS kode,
+                NULLIF(BTRIM(berkas.nomor_dokumen), '') AS nomor
+              FROM (
+                SELECT d.nama_dokumen, d.nomor_dokumen
+                FROM public.proyek_klien pk
+                JOIN public.proyek_klien_dokumen d ON d.proyek_klien_id = pk.id
+                WHERE pk.proyek_id = p.id
+
+                UNION ALL
+
+                SELECT d.nama_dokumen, d.nomor_dokumen
+                FROM public.proyek_partner pp
+                JOIN public.proyek_partner_dokumen d ON d.proyek_partner_id = pp.id
+                WHERE pp.proyek_id = p.id
+              ) berkas
+            ) dokumen
+            WHERE dokumen.kode IS NOT NULL AND dokumen.nomor IS NOT NULL
+          ) dokumen_proyek ON TRUE
 
 
           /* =========================================
@@ -9425,11 +9456,6 @@ app.get(
 
 // EDIT TERMIN KLIEN
 
-function normalisasiStatusTerminKlien(status) {
-  if (status === "Sudah Dibayar") return "Dibayar";
-  return status || "Belum Dibayar";
-}
-
 app.put("/api/proyek/klien/termin/:id", wajibLogin, (req, res) => simpanTerminKlien(req, res));
 
 async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
@@ -9465,10 +9491,16 @@ async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
         syarat_pembayaran
       } = req.body ?? {};
 
-      const statusTermin = normalisasiStatusTerminKlien(status_pembayaran);
-
-      if (!["Belum Dibayar", "Proses", "Dibayar"].includes(statusTermin)) {
-        return res.status(400).json({ error: "Status pembayaran termin klien tidak valid." });
+      // Status termin klien dihitung otomatis dari tanggal (status_pembayaran dari form diabaikan).
+      // Tanggal Req INV hanya diubah bila dikirim; jika tidak, nilai lama dipertahankan.
+      const kirimReqInv = Object.hasOwn(req.body ?? {}, "tanggal_req_inv");
+      const tanggalReqInvBaru = kirimReqInv ? (req.body.tanggal_req_inv || null) : undefined;
+      if (
+        (kirimReqInv && !tanggalTerminValid(tanggalReqInvBaru)) ||
+        !tanggalTerminValid(tanggal_jatuh_tempo || null) ||
+        !tanggalTerminValid(tanggal_bayar || null)
+      ) {
+        return res.status(400).json({ error: "Format tanggal termin tidak valid." });
       }
 
       if (
@@ -9481,6 +9513,7 @@ async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
         });
       }
 
+      if (kirimReqInv) await siapkanKolomReqInv(pool);
 
       client = await pool.connect();
       await client.query("BEGIN");
@@ -9502,6 +9535,7 @@ async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
               t.persentase,
               t.nominal,
               t.status_pembayaran,
+              (to_jsonb(t) ->> 'tanggal_req_inv') AS tanggal_req_inv,
               t.tanggal_jatuh_tempo,
               t.tanggal_bayar,
               t.syarat_pembayaran,
@@ -9836,6 +9870,15 @@ async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
       // UPDATE TERMIN
       // ================================================
 
+      const tanggalReqInv = kirimReqInv
+        ? tanggalReqInvBaru
+        : (dataTerminLama.tanggal_req_inv || null);
+      const statusTermin = statusTerminKlien({
+        tanggal_req_inv: tanggalReqInv,
+        tanggal_jatuh_tempo: tanggal_jatuh_tempo || null,
+        tanggal_bayar: tanggal_bayar || null
+      });
+
       await client.query(
         `
           UPDATE public.proyek_klien_termin
@@ -9848,6 +9891,7 @@ async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
             tanggal_jatuh_tempo = $5,
             tanggal_bayar = $6,
             syarat_pembayaran = $7
+            ${kirimReqInv ? ", tanggal_req_inv = $9::date" : ""}
 
           WHERE id = $8
         `,
@@ -9872,7 +9916,9 @@ async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
             syarat_pembayaran || ""
           ).trim() || null,
 
-          terminId
+          terminId,
+
+          ...(kirimReqInv ? [tanggalReqInv] : [])
         ]
       );
 
@@ -9925,11 +9971,12 @@ async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
               persentase,
               nominal,
               status_pembayaran,
+              (to_jsonb(t) ->> 'tanggal_req_inv') AS tanggal_req_inv,
               tanggal_jatuh_tempo,
               tanggal_bayar,
               syarat_pembayaran
 
-            FROM public.proyek_klien_termin
+            FROM public.proyek_klien_termin t
 
             WHERE id = $1
           `,
@@ -10111,6 +10158,15 @@ async function simpanTerminKlien(req, res, proyekIdDiizinkan = null) {
             nilai:
               formatTeksTerminLog(
                 data.status_pembayaran
+              )
+          },
+          {
+            label:
+              "TANGGAL REQ INV",
+
+            nilai:
+              formatTanggalTerminLog(
+                data.tanggal_req_inv
               )
           },
           {
@@ -10805,20 +10861,23 @@ console.log(
   await pool.query(
     `
     SELECT
-      id,
-      nama_termin,
-      persentase,
-      nominal,
-      status_pembayaran,
-      tanggal_jatuh_tempo,
-      tanggal_bayar,
-      syarat_pembayaran
+      t.id,
+      t.nama_termin,
+      t.persentase,
+      t.nominal,
+      t.status_pembayaran,
+      TO_CHAR(t.created_at, 'YYYY-MM-DD') AS tanggal_dibuat,
+      -- to_jsonb: tetap jalan walau kolom tanggal_req_inv belum dibuat.
+      (to_jsonb(t) ->> 'tanggal_req_inv') AS tanggal_req_inv,
+      t.tanggal_jatuh_tempo,
+      t.tanggal_bayar,
+      t.syarat_pembayaran
 
-    FROM public.proyek_klien_termin
+    FROM public.proyek_klien_termin t
 
-    WHERE proyek_klien_id = $1
+    WHERE t.proyek_klien_id = $1
 
-    ORDER BY id ASC
+    ORDER BY t.id ASC
     `,
     [klien.proyek_klien_id]
   );
@@ -11532,7 +11591,8 @@ function handlerGenerateTerminKlien(mode) {
                 status_pembayaran,
                 tanggal_jatuh_tempo,
                 tanggal_bayar,
-                syarat_pembayaran
+                syarat_pembayaran,
+                created_at
               )
 
               SELECT
@@ -11540,10 +11600,13 @@ function handlerGenerateTerminKlien(mode) {
                 t.nama_termin,
                 t.persentase,
                 t.nominal,
-                'Belum Dibayar',
+                -- Status otomatis: termin baru "Belum Ditagih",
+                -- atau "Proses" bila tanggal tagihan sudah terisi.
+                CASE WHEN t.tanggal_jatuh_tempo IS NOT NULL THEN 'Proses' ELSE 'Belum Ditagih' END,
                 t.tanggal_jatuh_tempo,
                 NULL,
-                NULL
+                NULL,
+                NOW()
 
               FROM jsonb_to_recordset(
                 $2::jsonb
@@ -11730,10 +11793,14 @@ async function tambahTerminKlien(req, res, proyekIdDiizinkan = null) {
             "Nama termin wajib diisi"
         });
       }
-      const statusTermin = normalisasiStatusTerminKlien(status_pembayaran);
-      if (!["Belum Dibayar", "Proses", "Dibayar"].includes(statusTermin)) {
-        return res.status(400).json({ error: "Status pembayaran termin klien tidak valid." });
+      // Status termin klien dihitung otomatis dari tanggal (status_pembayaran dari form diabaikan).
+      if (!tanggalTerminValid(tanggal_jatuh_tempo || null) || !tanggalTerminValid(tanggal_bayar || null)) {
+        return res.status(400).json({ error: "Format tanggal termin tidak valid." });
       }
+      const statusTermin = statusTerminKlien({
+        tanggal_jatuh_tempo: tanggal_jatuh_tempo || null,
+        tanggal_bayar: tanggal_bayar || null
+      });
       if (proyekIdDiizinkan !== null && (
         !tanggalTerminValid(tanggal_jatuh_tempo ?? null) || !tanggalTerminValid(tanggal_bayar ?? null) ||
         (syarat_pembayaran != null && (typeof syarat_pembayaran !== "string" || syarat_pembayaran.includes("\0")))
@@ -12082,12 +12149,14 @@ async function tambahTerminKlien(req, res, proyekIdDiizinkan = null) {
                 status_pembayaran,
                 tanggal_jatuh_tempo,
                 tanggal_bayar,
-                syarat_pembayaran
+                syarat_pembayaran,
+                created_at
               )
 
             VALUES (
               $1, $2, $3, $4,
-              $5, $6, $7, $8
+              $5, $6, $7, $8,
+              NOW()
             )
 
             RETURNING *
@@ -27504,6 +27573,17 @@ app.get(
 
 require("./timeline-api")(app, pool);
 masterMenuApi(app, pool, wajibLogin);
+require("./syarat-dokumen-api")(app, pool, { wajibLogin, getActivityUser });
+daftarRuteReqInv(app, pool, { wajibLogin, getActivityUser });
+require("./invoice-api")(app, pool, {
+  wajibLogin,
+  getActivityUser,
+  cekAksesHalaman: masterMenuApi.cekAksesHalaman,
+  upload: uploadDokumenKlien.single("file_invoice"),
+  uploadFile,
+  getFileLink,
+  hapusFileS3: key => s3Client.send(new DeleteObjectCommand({ Bucket: process.env.bucket_name, Key: key }))
+});
 // ======================================================
 // DETAIL PENDAPATAN
 // Digunakan oleh halaman pendapatan.html
@@ -27512,12 +27592,27 @@ masterMenuApi(app, pool, wajibLogin);
 
 function parameterAksesEditSyarat(user) {
   const id = Number(user?.id);
-  return [userAdalahAdmin(user), Number.isSafeInteger(id) && id > 0 ? id : null];
+  return [userAdalahAdmin(user) || userAdalahFinance(user), Number.isSafeInteger(id) && id > 0 ? id : null];
+}
+
+function barisPendapatanSesuaiRole(rows, user) {
+  return userAdalahFinance(user) ? rows.map(row => ({ ...row, bisa_buka_proyek: false })) : rows;
+}
+
+function validasiAksesPendapatan(req, res, next) {
+  if (!userAdalahFinance(req.session?.user)) return validasiAksesProyek(req, res, next);
+
+  const proyekId = Number(req.params.proyekId);
+  if (!Number.isSafeInteger(proyekId) || proyekId <= 0) {
+    return res.status(400).json({ error: "ID proyek tidak valid." });
+  }
+  req.proyekId = proyekId;
+  return next();
 }
 
 const ruteTambahTerminPendapatan = "/api/pendapatan/proyek/:proyekId/klien/:proyekKlienId/termin";
 
-app.get(ruteTambahTerminPendapatan, validasiAksesProyek, async (req, res) => {
+app.get(ruteTambahTerminPendapatan, validasiAksesPendapatan, async (req, res) => {
   const klienId = Number(req.params.proyekKlienId);
   if (!Number.isSafeInteger(klienId) || klienId <= 0) {
     return res.status(400).json({ error: "ID proyek klien tidak valid." });
@@ -27546,7 +27641,7 @@ app.get(ruteTambahTerminPendapatan, validasiAksesProyek, async (req, res) => {
   }
 });
 
-app.post(ruteTambahTerminPendapatan, validasiAksesProyek,
+app.post(ruteTambahTerminPendapatan, validasiAksesPendapatan,
   (req, res) => tambahTerminKlien(req, res, req.proyekId));
 
 function tanggalTerminValid(tanggal) {
@@ -27563,7 +27658,7 @@ const sumberSyaratPendapatan = {
   sewa: { tabel: "proyek_sewa_pembayaran", relasi: "proyek_sewa", relasiId: "proyek_sewa_id" }
 };
 
-app.patch("/api/pendapatan/proyek/:proyekId/:sumber/:terminId/syarat-pembayaran", validasiAksesProyek, async (req, res) => {
+app.patch("/api/pendapatan/proyek/:proyekId/:sumber/:terminId/syarat-pembayaran", validasiAksesPendapatan, async (req, res) => {
   const { sumber, terminId } = req.params;
   if (!Object.hasOwn(sumberSyaratPendapatan, sumber) || !/^[1-9]\d{0,18}$/.test(terminId) || BigInt(terminId) > 9223372036854775807n) {
     return res.status(400).json({ error: "Termin pembayaran tidak valid." });
@@ -27618,8 +27713,8 @@ app.patch("/api/pendapatan/proyek/:proyekId/:sumber/:terminId/syarat-pembayaran"
 });
 
 app.route("/api/pendapatan/proyek/:proyekId/:sumber/:terminId/termin")
-  .put(validasiAksesProyek, simpanTerminPendapatan)
-  .patch(validasiAksesProyek, simpanTerminPendapatan);
+  .put(validasiAksesPendapatan, simpanTerminPendapatan)
+  .patch(validasiAksesPendapatan, simpanTerminPendapatan);
 
 async function simpanTerminPendapatan(req, res) {
   const { sumber, terminId } = req.params;
@@ -28232,7 +28327,7 @@ app.get(
 
       return res.json({
         pendapatan:
-          result.rows,
+          barisPendapatanSesuaiRole(result.rows, req.session?.user),
 
         summary: {
           total_pendapatan:
@@ -28477,7 +28572,7 @@ app.get(
 
       return res.json({
         pendapatan:
-          result.rows
+          barisPendapatanSesuaiRole(result.rows, req.session.user)
       });
 
     } catch (error) {
@@ -32066,7 +32161,13 @@ async function noReqKlienDipakaiProyekLain(client, produk, proyekSewaId = null) 
   if (daftar.length === 0) return null;
 
   await client.query("SELECT pg_advisory_xact_lock(hashtext('proyek_sewa_order.no_req_klien'))");
-  const { rows } = await client.query(
+  return cariNoReqProyekLain(client, daftar, proyekSewaId);
+}
+
+// daftar: kunci No Req Klien (sudah di-trim & lowercase).
+async function cariNoReqProyekLain(db, daftar, proyekSewaId = null) {
+  if (daftar.length === 0) return null;
+  const { rows } = await db.query(
     `
     SELECT BTRIM(o.no_req_klien) AS nomor, ps.nomor_pr
     FROM public.proyek_sewa_order o
@@ -34587,6 +34688,25 @@ app.get("/api/proyek-sewa/order/excel-template", produkSewaRequireLogin, async (
     return res.status(error.status || 500).json({
       error: error.status ? error.message : "Gagal membuat template Excel order. Silakan coba kembali."
     });
+  }
+});
+
+// Cek cepat saat order ditambahkan di form/detail: No Req Klien mana saja
+// yang sudah dipakai proyek sewa lain. Simpan tetap memeriksa ulang di transaksi.
+app.post("/api/proyek-sewa/order/cek-no-req", produkSewaRequireLogin, express.json({ limit: "1mb" }), async (req, res) => {
+  try {
+    const masukan = Array.isArray(req.body?.nomor) ? req.body.nomor : [];
+    const daftar = [...new Set(masukan.map(kunciNoReqKlien).filter(Boolean))].slice(0, 5000);
+    const idMentah = req.body?.proyek_sewa_id;
+    const proyekSewaId = idMentah == null || idMentah === "" ? null : Number(idMentah);
+    if (proyekSewaId !== null && (!Number.isInteger(proyekSewaId) || proyekSewaId <= 0)) {
+      return res.status(400).json({ error: "ID proyek sewa tidak valid." });
+    }
+    const konflik = await cariNoReqProyekLain(pool, daftar, proyekSewaId);
+    return res.json({ konflik: konflik || [], pesan: konflik ? pesanNoReqProyekLain(konflik) : null });
+  } catch (error) {
+    console.error("ERROR CEK NO REQ KLIEN:", error);
+    return res.status(500).json({ error: "Gagal memeriksa No Req Klien." });
   }
 });
 
