@@ -3,7 +3,7 @@ const path = require("path");
 const pool = require("./db");
 const masterMenuApi = require("./master-menu-api");
 const { halamanPendapatan2, menuFinance, userAdalahFinance, batasiAksesFinance } = require("./akses-finance");
-const { statusTerminKlien, siapkanKolomReqInv, daftarRuteReqInv } = require("./termin-klien-status");
+const { statusTerminKlien, tanggalHariIni, siapkanKolomReqInv, daftarRuteReqInv } = require("./termin-klien-status");
 const express = require("express");
 const session = require("express-session");
 const bcrypt = require("bcrypt");
@@ -11155,7 +11155,9 @@ function gagalGenerateTerminKlien(message, status = 400) {
 }
 
 
-function susunGenerateTerminKlien(klien, nilaiFinal, body) {
+// opsi.klien = true untuk termin klien (partner memakai helper yang sama tanpa opsi).
+// opsi.tanggalDibuat = Tanggal Dibuat termin model Termin klien (tanggal pengisian).
+function susunGenerateTerminKlien(klien, nilaiFinal, body, opsi = {}) {
   const model = String(klien.model_pembayaran || "")
     .trim()
     .toLowerCase();
@@ -11190,6 +11192,9 @@ function susunGenerateTerminKlien(klien, nilaiFinal, body) {
   let bobot;
   let nama;
   let jatuhTempo;
+  let syaratPembayaran = [];
+  let syaratDokumen = [];
+  let syaratFile = [];
 
 
   function tanggalValid(value) {
@@ -11260,17 +11265,129 @@ function susunGenerateTerminKlien(klien, nilaiFinal, body) {
       (_, index) => `Termin ${index + 1}`
     );
 
-    if (
-      !Array.isArray(body.tanggal_jatuh_tempo) ||
-      body.tanggal_jatuh_tempo.length !== jumlah
-    ) {
-      gagalGenerateTerminKlien(
-        "Isi tanggal jatuh tempo sesuai jumlah termin."
-      );
+    if (opsi.klien) {
+      // Klien: tanpa Tanggal Tagihan. Isian per termin = persentase,
+      // syarat pembayaran (opsional), dan syarat dokumen (opsional).
+      jatuhTempo = Array(jumlah).fill(null);
+
+      const masukSyaratBayar = body.syarat_pembayaran ?? [];
+      const masukSyaratDokumen = body.syarat_dokumen ?? [];
+
+      if (
+        !Array.isArray(masukSyaratBayar) ||
+        masukSyaratBayar.length > jumlah ||
+        !Array.isArray(masukSyaratDokumen) ||
+        masukSyaratDokumen.length > jumlah
+      ) {
+        gagalGenerateTerminKlien(
+          "Isian syarat pembayaran atau syarat dokumen tidak valid."
+        );
+      }
+
+      syaratPembayaran = Array.from({ length: jumlah }, (_, index) => {
+        const value = masukSyaratBayar[index];
+
+        if (value == null) return null;
+
+        if (
+          typeof value !== "string" ||
+          value.includes("\0") ||
+          value.length > 5000
+        ) {
+          gagalGenerateTerminKlien(
+            `Syarat pembayaran Termin ${index + 1} tidak valid (maksimal 5000 karakter).`
+          );
+        }
+
+        return value.trim() || null;
+      });
+
+      syaratDokumen = Array.from({ length: jumlah }, (_, index) => {
+        const ids = masukSyaratDokumen[index] ?? [];
+
+        if (!Array.isArray(ids) || ids.length > 1000) {
+          gagalGenerateTerminKlien(
+            `Syarat dokumen Termin ${index + 1} tidak valid.`
+          );
+        }
+
+        return [...new Set(ids.map(id => {
+          const text = String(id ?? "");
+
+          if (!/^[1-9]\d{0,15}$/.test(text)) {
+            gagalGenerateTerminKlien(
+              `Syarat dokumen Termin ${index + 1} tidak valid.`
+            );
+          }
+
+          return Number(text);
+        }))].sort((a, b) => a - b);
+      });
+
+      // Pilihan file per syarat (bila satu dokumen punya >1 file):
+      // { "<master_dokumen_id>": [proyek_klien_dokumen_id] }. Kosong = semua file.
+      const masukSyaratFile = body.syarat_file ?? [];
+
+      if (!Array.isArray(masukSyaratFile) || masukSyaratFile.length > jumlah) {
+        gagalGenerateTerminKlien(
+          "Pilihan file syarat dokumen tidak valid."
+        );
+      }
+
+      syaratFile = Array.from({ length: jumlah }, (_, index) => {
+        const value = masukSyaratFile[index] ?? {};
+        const pesan = `Pilihan file syarat dokumen Termin ${index + 1} tidak valid.`;
+
+        if (value === null || typeof value !== "object" || Array.isArray(value)) {
+          gagalGenerateTerminKlien(pesan);
+        }
+
+        const hasil = {};
+
+        for (const [kunci, ids] of Object.entries(value)) {
+          if (
+            !/^[1-9]\d{0,15}$/.test(kunci) ||
+            !syaratDokumen[index].includes(Number(kunci))
+          ) {
+            gagalGenerateTerminKlien(
+              `File Termin ${index + 1} hanya bisa dipilih untuk syarat dokumen yang dicentang.`
+            );
+          }
+
+          if (!Array.isArray(ids) || ids.length > 1000) {
+            gagalGenerateTerminKlien(pesan);
+          }
+
+          const unik = [...new Set(ids.map(id => {
+            const text = String(id ?? "");
+
+            if (!/^[1-9]\d{0,15}$/.test(text)) {
+              gagalGenerateTerminKlien(pesan);
+            }
+
+            return Number(text);
+          }))].sort((a, b) => a - b);
+
+          if (unik.length) hasil[Number(kunci)] = unik;
+        }
+
+        return hasil;
+      });
     }
 
-    jatuhTempo =
-      body.tanggal_jatuh_tempo.map(tanggalValid);
+    else {
+      if (
+        !Array.isArray(body.tanggal_jatuh_tempo) ||
+        body.tanggal_jatuh_tempo.length !== jumlah
+      ) {
+        gagalGenerateTerminKlien(
+          "Isi tanggal jatuh tempo sesuai jumlah termin."
+        );
+      }
+
+      jatuhTempo =
+        body.tanggal_jatuh_tempo.map(tanggalValid);
+    }
   }
 
 
@@ -11390,11 +11507,30 @@ jatuhTempo = bobot.map((_, index) => {
 
     terpakai += nominal;
 
+    // Partner: tetap seperti semula (tanggal dipakai sebagai jatuh tempo).
+    if (!opsi.klien) {
+      return {
+        nama_termin: nama[index],
+        persentase: weight / 100,
+        nominal,
+        tanggal_jatuh_tempo: jatuhTempo[index]
+      };
+    }
+
+    // Klien: Tanggal Tagihan dikosongkan (status awal Belum Ditagih).
+    // Bulanan → Tanggal Dibuat = tanggal tiap bulan; Termin → tanggal pengisian.
     return {
       nama_termin: nama[index],
       persentase: weight / 100,
       nominal,
-      tanggal_jatuh_tempo: jatuhTempo[index]
+      tanggal_jatuh_tempo: null,
+      tanggal_dibuat:
+        model === "bulanan"
+          ? jatuhTempo[index]
+          : opsi.tanggalDibuat || null,
+      syarat_pembayaran: syaratPembayaran[index] ?? null,
+      syarat_dokumen: syaratDokumen[index] ?? [],
+      syarat_file: syaratFile[index] ?? {}
     };
   });
 
@@ -11561,8 +11697,75 @@ function handlerGenerateTerminKlien(mode) {
         const rencana = susunGenerateTerminKlien(
           klien,
           nilaiFinal,
-          req.body || {}
+          req.body || {},
+          { klien: true, tanggalDibuat: tanggalHariIni() }
         );
+
+        // Syarat dokumen termin hanya boleh dari Syarat Dokumen proyek.
+        const idSyaratDipilih = [
+          ...new Set(rencana.data.flatMap(item => item.syarat_dokumen))
+        ];
+
+        if (idSyaratDipilih.length) {
+          const tabel = await client.query(
+            "SELECT to_regclass('public.proyek_klien_termin_syarat_dokumen') IS NOT NULL AS ada"
+          );
+
+          const cocok = tabel.rows[0].ada
+            ? await client.query(
+                `
+                  SELECT master_dokumen_id
+                  FROM public.proyek_klien_syarat_dokumen
+                  WHERE proyek_klien_id = $1
+                    AND master_dokumen_id = ANY($2::bigint[])
+                `,
+                [id, idSyaratDipilih]
+              )
+            : { rowCount: 0 };
+
+          if (cocok.rowCount !== idSyaratDipilih.length) {
+            gagalGenerateTerminKlien(
+              "Sebagian Syarat Dokumen sudah tidak ada di proyek. Muat ulang halaman lalu coba lagi.",
+              409
+            );
+          }
+        }
+
+        // File yang dipilih harus milik klien ini, berkode sama dengan syaratnya, dan punya file.
+        const pasanganFile = rencana.data.flatMap(item =>
+          Object.entries(item.syarat_file).flatMap(([masterId, ids]) =>
+            ids.map(dokumenId => [Number(masterId), dokumenId])
+          )
+        );
+
+        if (pasanganFile.length) {
+          const { rows: [cekFile] } = await client.query(
+            `
+              SELECT COUNT(*)::int AS jumlah
+              FROM UNNEST($2::bigint[], $3::bigint[]) AS pilih(master_dokumen_id, dokumen_id)
+              JOIN public.master_dokumen md ON md.id = pilih.master_dokumen_id
+              JOIN public.proyek_klien_dokumen d ON d.id = pilih.dokumen_id
+              WHERE d.proyek_klien_id = $1
+                AND d.path_file IS NOT NULL
+                AND (
+                  LOWER(BTRIM(d.nama_dokumen)) = LOWER(BTRIM(md.kode))
+                  OR LOWER(BTRIM(d.nama_dokumen)) LIKE LOWER(BTRIM(md.kode)) || ' - %'
+                )
+            `,
+            [
+              id,
+              pasanganFile.map(pasangan => pasangan[0]),
+              pasanganFile.map(pasangan => pasangan[1])
+            ]
+          );
+
+          if (cekFile.jumlah !== pasanganFile.length) {
+            gagalGenerateTerminKlien(
+              "File syarat dokumen yang dipilih tidak cocok atau sudah dihapus. Muat ulang halaman lalu coba lagi.",
+              409
+            );
+          }
+        }
 
         if (mode === "preview") {
           hasil = rencana;
@@ -11605,8 +11808,9 @@ function handlerGenerateTerminKlien(mode) {
                 CASE WHEN t.tanggal_jatuh_tempo IS NOT NULL THEN 'Proses' ELSE 'Belum Ditagih' END,
                 t.tanggal_jatuh_tempo,
                 NULL,
-                NULL,
-                NOW()
+                t.syarat_pembayaran,
+                -- Tanggal Dibuat: Bulanan = tanggal tiap bulan, Termin = tanggal pengisian.
+                COALESCE(t.tanggal_dibuat::timestamp, NOW())
 
               FROM jsonb_to_recordset(
                 $2::jsonb
@@ -11614,7 +11818,9 @@ function handlerGenerateTerminKlien(mode) {
                 nama_termin text,
                 persentase numeric,
                 nominal numeric,
-                tanggal_jatuh_tempo date
+                tanggal_jatuh_tempo date,
+                tanggal_dibuat date,
+                syarat_pembayaran text
               )
 
               RETURNING *
@@ -11624,6 +11830,63 @@ function handlerGenerateTerminKlien(mode) {
               JSON.stringify(rencana.data)
             ]
           );
+
+
+          // Simpan syarat dokumen per termin (nama termin unik dalam satu generate).
+          const idTerminPerNama = new Map(
+            inserted.rows.map(row => [row.nama_termin, row.id])
+          );
+
+          const pasanganSyarat = rencana.data.flatMap(item =>
+            item.syarat_dokumen.map(masterId => [
+              idTerminPerNama.get(item.nama_termin),
+              masterId
+            ])
+          );
+
+          if (pasanganSyarat.length) {
+            await client.query(
+              `
+                INSERT INTO public.proyek_klien_termin_syarat_dokumen
+                  (termin_id, proyek_klien_id, master_dokumen_id)
+                SELECT x.termin_id, $1, x.master_dokumen_id
+                FROM unnest($2::bigint[], $3::bigint[])
+                  AS x(termin_id, master_dokumen_id)
+              `,
+              [
+                id,
+                pasanganSyarat.map(pasangan => pasangan[0]),
+                pasanganSyarat.map(pasangan => pasangan[1])
+              ]
+            );
+          }
+
+          const pasanganFileTermin = rencana.data.flatMap(item =>
+            Object.entries(item.syarat_file).flatMap(([masterId, ids]) =>
+              ids.map(dokumenId => [
+                idTerminPerNama.get(item.nama_termin),
+                Number(masterId),
+                dokumenId
+              ])
+            )
+          );
+
+          if (pasanganFileTermin.length) {
+            await client.query(
+              `
+                INSERT INTO public.proyek_klien_termin_syarat_file
+                  (termin_id, master_dokumen_id, proyek_klien_dokumen_id)
+                SELECT x.termin_id, x.master_dokumen_id, x.dokumen_id
+                FROM unnest($1::bigint[], $2::bigint[], $3::bigint[])
+                  AS x(termin_id, master_dokumen_id, dokumen_id)
+              `,
+              [
+                pasanganFileTermin.map(pasangan => pasangan[0]),
+                pasanganFileTermin.map(pasangan => pasangan[1]),
+                pasanganFileTermin.map(pasangan => pasangan[2])
+              ]
+            );
+          }
 
 
           await simpanActivityLog(client, {
@@ -39132,6 +39395,7 @@ app.get(
             SELECT
               COUNT(*) AS total_kontrak,
               COUNT(*) FILTER (WHERE kontrak_aktif) AS kontrak_aktif,
+              COUNT(*) FILTER (WHERE status_kontrak = 'selesai') AS kontrak_selesai,
               COUNT(*) FILTER (WHERE kontrak_diperpanjang) AS kontrak_diperpanjang,
               COUNT(*) FILTER (WHERE sudah_berakhir) AS sudah_berakhir,
               COUNT(*) FILTER (WHERE akan_berakhir_90_hari) AS akan_berakhir_90_hari,
@@ -39225,6 +39489,7 @@ app.get(
         ringkasan: {
           total_kontrak: Number(ringkasan.total_kontrak),
           kontrak_aktif: Number(ringkasan.kontrak_aktif),
+          kontrak_selesai: Number(ringkasan.kontrak_selesai),
           kontrak_diperpanjang: Number(ringkasan.kontrak_diperpanjang),
           sudah_berakhir: Number(ringkasan.sudah_berakhir),
           akan_berakhir_90_hari: Number(ringkasan.akan_berakhir_90_hari),

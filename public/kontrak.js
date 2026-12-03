@@ -44,6 +44,11 @@ document.addEventListener(
     const totalKontrakBelumDitentukan = document.getElementById("totalKontrakBelumDitentukan");
     const formatJumlahKontrak = new Intl.NumberFormat("id-ID");
     const kartuStatus = document.querySelectorAll("[data-contract-status]");
+    const filterContext = document.getElementById("contractFilterContext");
+    const clearPeriod = document.getElementById("clearContractPeriod");
+    const feedback = document.getElementById("contractFeedback");
+    const tableRegion = document.getElementById("contractTableRegion");
+    const pagination = document.getElementById("contractPagination");
 
     const tableSummary =
       document.getElementById(
@@ -78,7 +83,6 @@ document.addEventListener(
     const noteError = document.getElementById("contractNoteError");
     const noteCancel = document.getElementById("contractNoteCancel");
     const noteSave = document.getElementById("contractNoteSave");
-    const noteSuccessModal = document.getElementById("contractNoteSuccessModal");
     const uploadModal = document.getElementById("contractUploadModal");
     const uploadForm = document.getElementById("contractUploadForm");
     const uploadCategory = document.getElementById("contractUploadCategory");
@@ -89,14 +93,16 @@ document.addEventListener(
     const uploadCancel = document.getElementById("contractUploadCancel");
     const uploadSave = document.getElementById("contractUploadSave");
     const uploadNotice = document.getElementById("contractUploadNotice");
-    const workspace = document.getElementById("contractWorkspace");
     const documentsPanel = document.getElementById("contractDocumentsPanel");
+    const documentsTitle = document.getElementById("contractDocumentsTitle");
+    const documentsBody = document.getElementById("contractDocumentsBody");
+    const documentsCount = document.getElementById("contractDocumentsCount");
     const documentsProject = document.getElementById("contractDocumentsProject");
+    const documentsRelation = document.getElementById("contractDocumentsRelation");
     const documentsList = document.getElementById("contractDocumentsList");
     const documentsEmpty = document.getElementById("contractDocumentsEmpty");
     const documentsClose = document.getElementById("closeContractDocuments");
     const documentsUpload = document.getElementById("contractDocumentsUpload");
-    const drawerMode = window.matchMedia("(max-width: 1199px)");
     const logModal = document.getElementById("contractLogModal");
     const logContext = document.getElementById("contractLogContext");
     const logMessage = document.getElementById("contractLogMessage");
@@ -108,7 +114,6 @@ document.addEventListener(
     let displayedContracts = [];
     let selectedDocumentContract = null;
     let editedContract = null;
-    let noteTriggerIndex = 0;
     let noteSaving = false;
     let uploadContract = null;
     let uploadPending = false;
@@ -151,7 +156,7 @@ const state = {
   limit: 20,
   totalData: 0,
   totalPages: 1,
-  search: "",
+  search: (urlParams.get("search") ?? "").trim(),
 
   jenis:
     [
@@ -180,6 +185,8 @@ filterJenis.value =
 
 filterStatus.value =
   state.status;
+
+searchInput.value = state.search;
 
     let searchTimer = null;
     let latestRequest = 0;
@@ -289,7 +296,7 @@ filterStatus.value =
         : "";
 
       return `
-        <strong class="contract-status-name">${escapeHTML(status || "—")}</strong>
+        <strong class="contract-status-name">${escapeHTML(status || "Belum ada status")}</strong>
         ${catatan ? `<span class="contract-status-note">${escapeHTML(catatan)}</span>` : ""}
         ${waktuTampil}
       `;
@@ -322,63 +329,57 @@ filterStatus.value =
     }
 
     function renderPanelDokumen(kontrak) {
-      documentsProject.textContent = kontrak.nama_proyek || "—";
       const dokumen = dokumenKontrak(kontrak);
+      documentsCount.textContent = labelJumlahDokumen(dokumen.length);
+      documentsProject.textContent = kontrak.nama_proyek || "—";
+      documentsRelation.textContent = [kontrak.jenis_relasi, kontrak.nama_relasi].filter(Boolean).join(" · ");
       documentsEmpty.hidden = dokumen.length > 0;
       documentsList.hidden = dokumen.length === 0;
       documentsList.innerHTML = dokumen.map(file => {
         const judul = file.nama_file_asli || file.nama_dokumen || "Dokumen kontrak";
         const jenis = file.nama_dokumen !== judul ? file.nama_dokumen : "";
-        const detail = [jenis, file.nomor_dokumen].filter(Boolean).join(" · ");
         const url = `${urlDokumenKontrak(kontrak)}/${encodeURIComponent(file.dokumen_id)}`;
         return `
           <li>
-            <div>
+            <div class="contract-document-info">
               <strong class="contract-document-name">${escapeHTML(judul)}</strong>
-              ${detail ? `<span class="contract-document-detail">${escapeHTML(detail)}</span>` : ""}
+              ${jenis ? `<span class="contract-document-detail">${escapeHTML(jenis)}</span>` : ""}
+              ${file.nomor_dokumen ? `<span class="contract-document-detail contract-document-number">No. ${escapeHTML(file.nomor_dokumen)}</span>` : ""}
             </div>
             <a class="document-link" href="${url}" target="_blank" rel="noopener" aria-label="${escapeHTML(`Buka ${judul}`)}">Buka</a>
           </li>`;
       }).join("");
     }
 
-    function tampilkanPanelDokumen() {
-      workspace.classList.add("has-document-panel");
-      if (drawerMode.matches) documentsPanel.showModal();
-      else documentsPanel.show();
-    }
-
     function bukaPanelDokumen(kontrak) {
-      if (!kontrakSama(kontrak, selectedDocumentContract)) uploadNotice.hidden = true;
+      uploadNotice.hidden = true;
       selectedDocumentContract = kontrak;
       renderPanelDokumen(kontrak);
+      documentsPanel.hidden = false;
+      documentsBody.scrollTop = 0;
       perbaruiSorotanDokumen();
-      if (!documentsPanel.open) tampilkanPanelDokumen();
-      else documentsClose.focus();
+      documentsTitle.focus();
     }
 
     function tutupPanelDokumen() {
       selectedDocumentContract = null;
-      workspace.classList.remove("has-document-panel");
       uploadNotice.hidden = true;
-      if (documentsPanel.open) documentsPanel.close();
+      documentsPanel.hidden = true;
       perbaruiSorotanDokumen();
     }
 
-    documentsClose.addEventListener("click", tutupPanelDokumen);
-    documentsPanel.addEventListener("close", () => {
-      if (!documentsPanel.open && selectedDocumentContract) tutupPanelDokumen();
-    });
-    documentsPanel.addEventListener("click", event => {
-      if (drawerMode.matches && event.target === documentsPanel) {
-        const bounds = documentsPanel.getBoundingClientRect();
-        if (event.clientX < bounds.left || event.clientX >= bounds.right) tutupPanelDokumen();
+    function tutupPanelDokumenDariPanel() {
+      const tombol = tableBody.querySelector('[data-contract-documents][aria-expanded="true"]');
+      tutupPanelDokumen();
+      tombol?.focus();
+    }
+
+    documentsClose.addEventListener("click", tutupPanelDokumenDariPanel);
+    documentsPanel.addEventListener("keydown", event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        tutupPanelDokumenDariPanel();
       }
-    });
-    drawerMode.addEventListener("change", () => {
-      if (!documentsPanel.open || !selectedDocumentContract) return;
-      documentsPanel.close();
-      tampilkanPanelDokumen();
     });
     documentsUpload.addEventListener("click", () => {
       if (selectedDocumentContract && !uploadPending) bukaUploadKontrak(selectedDocumentContract);
@@ -387,15 +388,16 @@ filterStatus.value =
     function renderTable(data, bisaBukaDetailProyek) {
       displayedContracts = Array.isArray(data) ? data : [];
       if (displayedContracts.length === 0) {
-        tableBody.innerHTML = '<tr role="row"><td role="cell" colspan="7" class="table-message">Data kontrak tidak ditemukan.</td></tr>';
+        const pesan = adaFilterAktif() ? "Tidak ada kontrak yang cocok dengan filter." : "Belum ada data kontrak.";
+        tableBody.innerHTML = `<tr role="row"><td role="cell" colspan="4" class="table-message">${pesan}</td></tr>`;
       } else {
         tableBody.innerHTML = displayedContracts.map((item, index) => {
           const namaProyek = escapeHTML(item.nama_proyek || "—");
           const jumlahDokumen = dokumenKontrak(item).length;
           return `
             <tr role="row">
-              <td role="cell">
-                <div class="project-name">
+              <th scope="row" role="rowheader" class="contract-project-cell">
+                <div class="contract-project-name">
                   ${bisaBukaDetailProyek && item.proyek_id
                     ? `<a class="project-detail-link" href="/detail-proyek.html?id=${encodeURIComponent(item.proyek_id)}">${namaProyek}</a>`
                     : namaProyek}
@@ -404,26 +406,26 @@ filterStatus.value =
                   <span class="relation-name">${escapeHTML(item.nama_relasi || "—")}</span>
                   ${getRelationBadge(item.jenis_relasi)}
                 </div>
+              </th>
+              <td role="cell">
+                <span class="contract-mobile-label" aria-hidden="true">Masa berlaku</span>
+                ${getBerakhirBadge(item)}
+                <dl class="contract-period">
+                  <dt>Mulai</dt><dd>${renderTanggal(item.tanggal_mulai)}</dd>
+                  <dt>Akhir</dt><dd>${renderTanggal(item.tanggal_akhir)}</dd>
+                </dl>
               </td>
               <td role="cell">
-                <div class="contract-period">
-                  <span>Mulai</span>${renderTanggal(item.tanggal_mulai)}
-                  <span>Akhir</span>${renderTanggal(item.tanggal_akhir)}
-                </div>
+                <span class="contract-mobile-label" aria-hidden="true">Status &amp; catatan</span>
+                <p class="contract-procurement"><span class="contract-procurement-label">Pengadaan</span>
+                  ${escapeHTML(String(item.status_pengadaan ?? "").trim() || "—")}</p>
+                <div data-contract-status-summary="${index}">${renderStatusKontrak(item)}</div>
               </td>
-              <td role="cell">${getBerakhirBadge(item)}</td>
-              <td role="cell" class="contract-procurement">
-                <span class="contract-procurement-label">Status Pengadaan</span>
-                ${escapeHTML(String(item.status_pengadaan ?? "").trim() || "—")}
-              </td>
-              <td role="cell" data-contract-status-summary="${index}">${renderStatusKontrak(item)}</td>
-              <td role="cell">
-                <button type="button" class="note-button document-count-button${jumlahDokumen === 0 ? " is-empty" : ""}" data-contract-documents="${index}" aria-controls="contractDocumentsPanel" aria-expanded="false">${labelJumlahDokumen(jumlahDokumen)}</button>
-              </td>
-              <td role="cell">
+              <td role="cell" class="contract-action-cell">
                 <div class="contract-status-actions">
-                  <button type="button" class="note-button" data-edit-note="${index}">Tambah status</button>
-                  <button type="button" class="note-button" data-contract-log="${index}">Log</button>
+                  <button type="button" class="note-button document-count-button${jumlahDokumen === 0 ? " is-empty" : ""}" data-contract-documents="${index}" aria-controls="contractDocumentsPanel" aria-expanded="false" aria-label="${labelJumlahDokumen(jumlahDokumen)} untuk ${namaProyek}">${labelJumlahDokumen(jumlahDokumen)}</button>
+                  <button type="button" class="note-button" data-edit-note="${index}" aria-label="Tambah status untuk ${namaProyek}">Tambah status</button>
+                  <button type="button" class="note-button" data-contract-log="${index}" aria-label="Riwayat status ${namaProyek}">Riwayat</button>
                 </div>
               </td>
             </tr>`;
@@ -527,7 +529,9 @@ filterStatus.value =
           const tombol = tableBody.querySelector(`[data-contract-documents="${index}"]`);
           if (tombol) {
             const jumlahDokumen = dokumenKontrak(kontrakTerbaru).length;
-            tombol.textContent = labelJumlahDokumen(jumlahDokumen);
+            const label = labelJumlahDokumen(jumlahDokumen);
+            tombol.textContent = label;
+            tombol.setAttribute("aria-label", `${label} untuk ${kontrakTerbaru.nama_proyek || "—"}`);
             tombol.classList.toggle("is-empty", jumlahDokumen === 0);
           }
           if (kontrakSama(selectedDocumentContract, kontrakTerbaru)) {
@@ -588,10 +592,13 @@ filterStatus.value =
     }
 
     tableBody.addEventListener("click", event => {
+      if (event.target.closest("[data-retry-contracts]")) return loadKontrak();
+
       const documentsButton = event.target.closest("[data-contract-documents]");
       if (documentsButton) {
         const kontrak = displayedContracts[Number(documentsButton.dataset.contractDocuments)];
-        if (kontrak) bukaPanelDokumen(kontrak);
+        if (kontrakSama(kontrak, selectedDocumentContract)) tutupPanelDokumenDariPanel();
+        else if (kontrak) bukaPanelDokumen(kontrak);
         return;
       }
 
@@ -607,7 +614,6 @@ filterStatus.value =
       const item = displayedContracts[Number(button.dataset.editNote)];
       if (!item) return;
 
-      noteTriggerIndex = Number(button.dataset.editNote);
       editedContract = { ...item };
       noteContext.textContent = teksKonteksKontrak(item);
       noteInput.value = "";
@@ -627,10 +633,6 @@ filterStatus.value =
 
     noteModal.addEventListener("close", () => {
       editedContract = null;
-    });
-
-    noteSuccessModal.addEventListener("close", () => {
-      tableBody.querySelector(`[data-edit-note="${noteTriggerIndex}"]`)?.focus();
     });
 
     noteForm.addEventListener("submit", async event => {
@@ -679,7 +681,8 @@ filterStatus.value =
         }
 
         noteModal.close();
-        noteSuccessModal.showModal();
+        feedback.textContent = "Status dan catatan kontrak berhasil disimpan.";
+        if (index >= 0) tableBody.querySelector(`[data-edit-note="${index}"]`)?.focus({ preventScroll: true });
       } catch (error) {
         noteError.textContent = error.message || "Gagal menyimpan status kontrak.";
         noteError.hidden = false;
@@ -699,15 +702,23 @@ filterStatus.value =
     // ================================================
 
     function renderRingkasan(ringkasan = {}) {
-      totalKontrak.textContent = formatJumlahKontrak.format(ringkasan.total_kontrak ?? 0);
-      totalKontrakAktif.textContent = formatJumlahKontrak.format(ringkasan.kontrak_aktif ?? 0);
-      totalKontrakDiperpanjang.textContent = formatJumlahKontrak.format(ringkasan.kontrak_diperpanjang ?? 0);
-      totalKontrakBerakhir.textContent = formatJumlahKontrak.format(ringkasan.sudah_berakhir ?? 0);
-      totalKontrak90Hari.textContent = formatJumlahKontrak.format(ringkasan.akan_berakhir_90_hari ?? 0);
-      totalKontrakBelumDitentukan.textContent = formatJumlahKontrak.format(ringkasan.belum_ditentukan ?? 0);
+      const format = nilai => nilai == null ? "—" : formatJumlahKontrak.format(nilai);
+      totalKontrak.textContent = format(ringkasan.total_kontrak);
+      totalKontrakAktif.textContent = format(ringkasan.kontrak_aktif);
+      totalKontrakSelesai.textContent = format(ringkasan.kontrak_selesai);
+      totalKontrakDiperpanjang.textContent = format(ringkasan.kontrak_diperpanjang);
+      totalKontrakBerakhir.textContent = format(ringkasan.sudah_berakhir);
+      totalKontrak90Hari.textContent = format(ringkasan.akan_berakhir_90_hari);
+      totalKontrakBelumDitentukan.textContent = format(ringkasan.belum_ditentukan);
     }
 
-    function aturKartuAktif() {
+    function adaFilterAktif() {
+      return Boolean(state.search || state.jenis || state.status || state.pengadaan || state.periode);
+    }
+
+    function perbaruiTampilanFilter() {
+      filterContext.hidden = !state.periode;
+      resetFilter.disabled = !adaFilterAktif();
       kartuStatus.forEach(kartu => {
         const aktif = !state.periode && kartu.dataset.contractStatus === state.status;
         kartu.setAttribute("aria-pressed", String(aktif));
@@ -724,25 +735,8 @@ filterStatus.value =
       filterPengadaan.disabled = false;
     }
 
-    async function muatJumlahSelesai(params, request) {
-      const query = new URLSearchParams({
-        search: params.get("search"),
-        jenis: params.get("jenis"),
-        status_pengadaan: params.get("status_pengadaan"),
-        page: "1",
-        limit: "1",
-        status: "selesai"
-      });
-      try {
-        const result = await fetchJSON(`/api/kontrak?${query}`);
-        return result.pagination?.total_data;
-      } catch (error) {
-        if (request === latestRequest) console.error("ERROR GET JUMLAH KONTRAK SELESAI:", error);
-        return null;
-      }
-    }
-
     function renderPagination() {
+      pagination.hidden = state.totalPages <= 1;
       const start =
         state.totalData === 0
           ? 0
@@ -767,12 +761,8 @@ filterStatus.value =
 
       paginationInfo.textContent =
         state.totalData > 0
-          ? (
-              `Menampilkan ` +
-              `${start}-${end} ` +
-              `dari ${state.totalData} data`
-            )
-          : "Menampilkan 0 data";
+          ? `${start}–${end} dari ${formatJumlahKontrak.format(state.totalData)} kontrak`
+          : "";
 
       pageInfo.textContent =
         `Halaman ${state.page} ` +
@@ -791,11 +781,13 @@ filterStatus.value =
     // ================================================
 
     function renderLoading() {
+      tableSummary.textContent = "Memuat data…";
+      prevPage.disabled = nextPage.disabled = true;
       tableBody.innerHTML = `
         <tr role="row">
           <td
             role="cell"
-            colspan="7"
+            colspan="4"
             class="table-message"
           >
             Memuat data kontrak...
@@ -813,10 +805,11 @@ filterStatus.value =
         <tr role="row">
           <td
             role="cell"
-            colspan="7"
+            colspan="4"
             class="table-message"
           >
-            ${escapeHTML(message)}
+            <p role="alert">${escapeHTML(message)}</p>
+            <button type="button" class="note-button" data-retry-contracts>Coba lagi</button>
           </td>
         </tr>
       `;
@@ -828,11 +821,9 @@ filterStatus.value =
 
     async function loadKontrak() {
       const request = ++latestRequest;
-      aturKartuAktif();
+      perbaruiTampilanFilter();
       renderLoading();
-      totalKontrakAktif.textContent = "—";
-      totalKontrakSelesai.textContent = "—";
-      totalKontrakDiperpanjang.textContent = "—";
+      tableRegion.setAttribute("aria-busy", "true");
 
       try {
         const params = new URLSearchParams({
@@ -844,8 +835,6 @@ filterStatus.value =
           status_pengadaan: state.pengadaan,
           periode: state.periode
         });
-        const hanyaKontrakSelesai = state.status === "selesai" && !state.periode;
-        const permintaanSelesai = hanyaKontrakSelesai ? null : muatJumlahSelesai(params, request);
         const result =
           await fetchJSON(
             `/api/kontrak?${params.toString()}`
@@ -891,11 +880,6 @@ filterStatus.value =
         renderPilihanPengadaan(result.pilihan_status_pengadaan);
         renderPagination();
 
-        const jumlahSelesai = hanyaKontrakSelesai ? result.pagination?.total_data : await permintaanSelesai;
-        if (request === latestRequest) {
-          totalKontrakSelesai.textContent = jumlahSelesai == null ? "—" : formatJumlahKontrak.format(jumlahSelesai);
-        }
-
       } catch (error) {
         if (request !== latestRequest) return;
 
@@ -916,112 +900,76 @@ filterStatus.value =
         tableSummary.textContent =
           "Gagal memuat data";
 
-        paginationInfo.textContent =
-          "Menampilkan 0 data";
+        paginationInfo.textContent = "";
 
         pageInfo.textContent =
           "Halaman 1 dari 1";
 
         prevPage.disabled = true;
         nextPage.disabled = true;
+        pagination.hidden = true;
+      } finally {
+        if (request === latestRequest) tableRegion.setAttribute("aria-busy", "false");
       }
     }
 
-    // ================================================
-    // SEARCH
-    // ================================================
-
-    searchInput.addEventListener(
-      "input",
-      () => {
-        clearTimeout(
-          searchTimer
-        );
-
-        searchTimer =
-          setTimeout(
-            () => {
-              state.search =
-                searchInput
-                  .value
-                  .trim();
-
-              state.page = 1;
-
-              loadKontrak();
-            },
-            350
-          );
+    function simpanFilterKeUrl() {
+      const url = new URL(window.location.href);
+      for (const [key, value] of Object.entries({
+        search: state.search,
+        jenis: state.jenis,
+        status: state.status,
+        status_pengadaan: state.pengadaan,
+        periode: state.periode
+      })) {
+        if (value) url.searchParams.set(key, value);
+        else url.searchParams.delete(key);
       }
-    );
+      window.history.replaceState(window.history.state, "", url);
+    }
 
-    // ================================================
-    // FILTER JENIS
-    // ================================================
-
-    filterJenis.addEventListener(
-      "change",
-      () => {
-        state.jenis =
-          filterJenis.value;
-
-        state.page = 1;
-
-        loadKontrak();
-      }
-    );
-
-    // ================================================
-    // FILTER STATUS
-    // ================================================
-
-    function terapkanFilterStatus(status) {
+    function terapkanFilter() {
       clearTimeout(searchTimer);
       state.search = searchInput.value.trim();
-      state.status = status;
+      state.jenis = filterJenis.value;
+      state.status = filterStatus.value;
+      if (!filterPengadaan.disabled) state.pengadaan = filterPengadaan.value;
+      state.page = 1;
+      feedback.textContent = "";
+      simpanFilterKeUrl();
+      loadKontrak();
+    }
+
+    searchInput.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      resetFilter.disabled = !(searchInput.value.trim() || adaFilterAktif());
+      searchTimer = setTimeout(terapkanFilter, 300);
+    });
+    filterJenis.addEventListener("change", terapkanFilter);
+    filterPengadaan.addEventListener("change", terapkanFilter);
+    filterStatus.addEventListener("change", () => {
       state.periode = "";
-      state.page = 1;
-      filterStatus.value = status;
-      loadKontrak();
-    }
-
-    filterStatus.addEventListener("change", () => terapkanFilterStatus(filterStatus.value));
-    filterPengadaan.addEventListener("change", () => {
-      clearTimeout(searchTimer);
-      state.search = searchInput.value.trim();
-      state.pengadaan = filterPengadaan.value;
-      state.page = 1;
-      loadKontrak();
+      terapkanFilter();
     });
     kartuStatus.forEach(kartu => {
-      kartu.addEventListener("click", () => terapkanFilterStatus(kartu.dataset.contractStatus));
-    });
-
-    // ================================================
-    // RESET FILTER
-    // ================================================
-
-    resetFilter.addEventListener(
-      "click",
-      () => {
-        clearTimeout(
-          searchTimer
-        );
-        searchInput.value = "";
-        filterJenis.value = "";
-        filterStatus.value = "";
-        filterPengadaan.value = "";
-
-        state.search = "";
-        state.jenis = "";
-        state.status = "";
-        state.pengadaan = "";
+      kartu.addEventListener("click", () => {
+        filterStatus.value = kartu.dataset.contractStatus;
         state.periode = "";
-        state.page = 1;
-
-        loadKontrak();
-      }
-    );
+        terapkanFilter();
+      });
+    });
+    clearPeriod.addEventListener("click", () => {
+      state.periode = "";
+      terapkanFilter();
+      filterStatus.focus();
+    });
+    resetFilter.addEventListener("click", () => {
+      searchInput.value = filterJenis.value = filterStatus.value = filterPengadaan.value = "";
+      state.pengadaan = "";
+      state.periode = "";
+      terapkanFilter();
+      searchInput.focus();
+    });
 
     // ================================================
     // PREVIOUS PAGE

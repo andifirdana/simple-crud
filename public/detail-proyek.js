@@ -4862,6 +4862,22 @@ async function loadTimeline() {
       "ERROR LOAD TIMELINE:",
       error
     );
+
+    const container =
+      document.getElementById(
+        "timelineContainer"
+      );
+
+    if (container) {
+      container.style.display =
+        "block";
+
+      container.innerHTML = `
+        <div class="empty">
+          ${escapeHtml(error.message || "Gagal mengambil data lisensi")}
+        </div>
+      `;
+    }
   }
 }
 
@@ -4881,10 +4897,15 @@ function renderTimeline() {
     !Array.isArray(timelineData) ||
     timelineData.length === 0
   ) {
+    // Sama seperti Syarat Dokumen: tampilkan keterangan, jangan disembunyikan.
     container.style.display =
-      "none";
+      "block";
 
-    container.innerHTML = "";
+    container.innerHTML = `
+      <div class="empty">
+        Belum ada lisensi. Klik "+ Tambah Lisensi" untuk menambahkan masa aktif lisensi.
+      </div>
+    `;
 
     return;
   }
@@ -14432,9 +14453,96 @@ async function mulaiDetailProyek() {
     }
 
     #gtkPersen .gtk-item {
+      display: grid;
+      gap: 10px;
+      align-content: start;
       padding: 12px;
       border: 1px solid #dbe1ea;
       border-radius: 10px;
+    }
+
+    #gtkPersen .gtk-item > label {
+      display: grid;
+      gap: 4px;
+      font-size: 13px;
+    }
+
+    #gtkPersen .gtk-item textarea {
+      box-sizing: border-box;
+      width: 100%;
+      min-height: 56px;
+      resize: vertical;
+      font: inherit;
+    }
+
+    #gtkPersen .gtk-syarat-dokumen {
+      margin: 0;
+      padding: 8px 10px;
+      border: 1px solid #e5e9f0;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+
+    #gtkPersen .gtk-syarat-dokumen legend {
+      padding: 0 4px;
+    }
+
+    #gtkPersen .gtk-syarat-list {
+      display: grid;
+      gap: 4px;
+      max-height: 260px;
+      overflow: auto;
+    }
+
+    #gtkPersen .gtk-syarat-opsi {
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+    }
+
+    #gtkPersen .gtk-syarat-opsi input {
+      flex: 0 0 auto;
+      width: 16px;
+      height: 16px;
+      min-height: 0;
+      margin: 2px 0 0;
+      padding: 0;
+    }
+
+    #gtkPersen .gtk-syarat-opsi span {
+      flex: 1;
+      text-align: left;
+      font-weight: 600;
+    }
+
+    #gtkPersen .gtk-syarat-opsi small {
+      color: #64748b;
+      font-weight: 400;
+    }
+
+    #gtkPersen .gtk-syarat-kosong {
+      margin: 0;
+      color: #64748b;
+      font-size: 12px;
+    }
+
+    #gtkPersen .gtk-syarat-file {
+      display: grid;
+      gap: 3px;
+      margin: 0 0 4px 22px;
+      padding: 6px 8px;
+      border: 1px dashed #cbd5e1;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+
+    #gtkPersen .gtk-syarat-file legend {
+      padding: 0 4px;
+      color: #475569;
+    }
+
+    #gtkPersen .gtk-syarat-file small {
+      color: #64748b;
     }
 
     #gtkPesan {
@@ -14794,24 +14902,141 @@ document.head.appendChild(
       card.appendChild(label);
 
 
-      // Tanggal jatuh tempo.
+      // Syarat pembayaran (opsional).
 
-      const dateLabel =
+      const syaratLabel =
         document.createElement("label");
 
-      dateLabel.textContent =
-        "Tanggal Jatuh Tempo";
+      syaratLabel.textContent =
+        "Syarat Pembayaran";
 
-      const dateInput =
-        document.createElement("input");
+      const syaratInput =
+        document.createElement("textarea");
 
-      dateInput.type = "date";
-      dateInput.required = true;
-      dateInput.className = "gtk-jatuh-tempo";
+      syaratInput.className = "gtk-syarat-pembayaran";
+      syaratInput.maxLength = 5000;
+      syaratInput.placeholder = "Opsional";
 
-      dateLabel.appendChild(dateInput);
+      syaratLabel.appendChild(syaratInput);
 
-      card.appendChild(dateLabel);
+      card.appendChild(syaratLabel);
+
+
+      // Syarat dokumen (opsional, dari Syarat Dokumen proyek).
+
+      const syaratDokumen =
+        document.createElement("fieldset");
+
+      syaratDokumen.className = "gtk-syarat-dokumen";
+
+      const legend = document.createElement("legend");
+
+      legend.textContent = "Syarat Dokumen";
+
+      syaratDokumen.appendChild(legend);
+
+      const daftarSyarat = syaratDokumenState.syarat;
+
+      if (syaratDokumenState.gagal || !daftarSyarat.length) {
+        const kosong = document.createElement("p");
+
+        kosong.className = "gtk-syarat-kosong";
+
+        kosong.textContent = syaratDokumenState.gagal ||
+          "Belum ada Syarat Dokumen proyek. Bisa ditambahkan nanti lewat Edit Termin.";
+
+        syaratDokumen.appendChild(kosong);
+      } else {
+        const list = document.createElement("div");
+
+        list.className = "gtk-syarat-list";
+
+        daftarSyarat.forEach(item => {
+          const opsi = document.createElement("label");
+
+          opsi.className = "gtk-syarat-opsi";
+
+          const centang = document.createElement("input");
+
+          centang.type = "checkbox";
+          centang.className = "gtk-syarat-dokumen-input";
+          centang.value = String(Number(item.master_dokumen_id));
+
+          const teks = document.createElement("span");
+
+          teks.textContent = item.kode || "-";
+
+          if (item.deskripsi) {
+            const deskripsi = document.createElement("small");
+
+            deskripsi.textContent = ` ${item.deskripsi}`;
+
+            teks.appendChild(deskripsi);
+          }
+
+          opsi.append(centang, teks);
+
+          list.appendChild(opsi);
+
+          // Dokumen dengan lebih dari satu file: pilih file untuk termin ini.
+          const file = fileSyaratDokumen(item.master_dokumen_id);
+
+          if (file.length > 1) {
+            const pilihFile = document.createElement("fieldset");
+
+            pilihFile.className = "gtk-syarat-file";
+            pilihFile.dataset.fileUntuk = centang.value;
+            pilihFile.hidden = true;
+
+            const judul = document.createElement("legend");
+
+            judul.textContent = `Pilih file ${item.kode || ""}`.trim();
+
+            pilihFile.appendChild(judul);
+
+            file.forEach(f => {
+              const opsiFile = document.createElement("label");
+
+              opsiFile.className = "gtk-syarat-opsi";
+
+              const centangFile = document.createElement("input");
+
+              centangFile.type = "checkbox";
+              centangFile.className = "gtk-syarat-file-input";
+              centangFile.dataset.master = centang.value;
+              centangFile.value = String(Number(f.id));
+
+              const namaFile = document.createElement("span");
+
+              namaFile.textContent = f.nama_file_asli || "Dokumen";
+
+              if (f.nomor_dokumen) {
+                const nomor = document.createElement("small");
+
+                nomor.textContent = ` No. ${f.nomor_dokumen}`;
+
+                namaFile.appendChild(nomor);
+              }
+
+              opsiFile.append(centangFile, namaFile);
+
+              pilihFile.appendChild(opsiFile);
+            });
+
+            const catatan = document.createElement("small");
+
+            catatan.textContent = "Kosongkan untuk memakai semua file.";
+
+            pilihFile.appendChild(catatan);
+
+            list.appendChild(pilihFile);
+          }
+        });
+
+        syaratDokumen.appendChild(list);
+      }
+
+      card.appendChild(syaratDokumen);
 
 
       el("gtkPersen").appendChild(card);
@@ -14882,8 +15107,8 @@ document.head.appendChild(
 
     el("gtkPetunjuk").textContent =
       model === "bulanan"
-        ? "Jatuh tempo otomatis tanggal 1 setiap bulan, dimulai dari bulan Tanggal Mulai Kontrak."
-        : "Isi persentase dan tanggal jatuh tempo setiap termin. Total persentase harus 100%.";
+        ? "Tanggal Dibuat diisi otomatis setiap bulan pada tanggal yang sama dengan Tanggal Mulai Kontrak (hari terakhir bulan bila tanggal itu tidak ada). Tanggal Tagihan dikosongkan, status awal Belum Ditagih."
+        : "Isi persentase, syarat pembayaran, dan syarat dokumen setiap termin. Total persentase harus 100%. Tanggal Dibuat otomatis diisi tanggal hari ini, Tanggal Tagihan dikosongkan, status awal Belum Ditagih.";
 
     isiPersen();
   }
@@ -14932,7 +15157,7 @@ document.head.appendChild(
     el("gtkPesan").textContent = "";
 
     modal.querySelectorAll(
-      "button,input"
+      "button,input,textarea"
     ).forEach(node => {
       node.disabled = true;
     });
@@ -14953,7 +15178,7 @@ document.head.appendChild(
       button.disabled = false;
 
       modal.querySelectorAll(
-        "button,input"
+        "button,input,textarea"
       ).forEach(node => {
         node.disabled = false;
       });
@@ -14972,6 +15197,14 @@ document.head.appendChild(
     () => jalankan(async () => {
       await loadDetail();
 
+      // Daftar Syarat Dokumen proyek dipakai di isian setiap termin.
+      if (
+        !syaratDokumenState.dimuat ||
+        syaratDokumenState.proyekKlienId !== idProyekKlienAktif()
+      ) {
+        await muatSyaratDokumen();
+      }
+
       tampilkanForm();
 
       modal.showModal();
@@ -14986,6 +15219,37 @@ document.head.appendChild(
   el("gtkPersen").addEventListener(
     "input",
     resetPreview
+  );
+
+  // Daftar file tampil hanya untuk syarat yang dicentang; memilih file ikut mencentang syaratnya.
+  el("gtkPersen").addEventListener(
+    "change",
+    event => {
+      const input = event.target;
+      const card = input.closest(".gtk-item");
+
+      if (!card) return;
+
+      if (input.matches(".gtk-syarat-dokumen-input")) {
+        const daftar = card.querySelector(
+          `.gtk-syarat-file[data-file-untuk="${input.value}"]`
+        );
+
+        if (daftar) daftar.hidden = !input.checked;
+      } else if (input.matches(".gtk-syarat-file-input") && input.checked) {
+        const syarat = card.querySelector(
+          `.gtk-syarat-dokumen-input[value="${input.dataset.master}"]`
+        );
+
+        if (syarat && !syarat.checked) {
+          syarat.checked = true;
+
+          const daftar = input.closest(".gtk-syarat-file");
+
+          if (daftar) daftar.hidden = false;
+        }
+      }
+    }
   );
 
   el("gtkTutup").addEventListener(
@@ -15016,12 +15280,49 @@ document.head.appendChild(
             )
           ].map(input => input.value.trim()),
 
-          tanggal_jatuh_tempo: [
+          syarat_pembayaran: [
             ...modal.querySelectorAll(
-              ".gtk-jatuh-tempo"
+              ".gtk-syarat-pembayaran"
             )
-          ].map(input => input.value)
+          ].map(input => input.value.trim()),
+
+          syarat_dokumen: [
+            ...modal.querySelectorAll(
+              "#gtkPersen .gtk-item"
+            )
+          ].map(card => [
+            ...card.querySelectorAll(
+              ".gtk-syarat-dokumen-input:checked"
+            )
+          ].map(input => Number(input.value))),
+
+          // Hanya file dari syarat yang dicentang.
+          syarat_file: [
+            ...modal.querySelectorAll(
+              "#gtkPersen .gtk-item"
+            )
+          ].map(card => {
+            const hasil = {};
+
+            card.querySelectorAll(
+              ".gtk-syarat-file-input:checked"
+            ).forEach(input => {
+              const master = input.dataset.master;
+
+              if (!card.querySelector(`.gtk-syarat-dokumen-input[value="${master}"]`)?.checked) return;
+
+              (hasil[master] ??= []).push(Number(input.value));
+            });
+
+            return hasil;
+          })
         };
+
+        if (model !== "termin") {
+          payload.syarat_pembayaran = [];
+          payload.syarat_dokumen = [];
+          payload.syarat_file = [];
+        }
 
 
         resetPreview();
@@ -15035,6 +15336,26 @@ document.head.appendChild(
 
         preview = data;
         konfigurasi = payload;
+
+        const denganSyarat = data.model_pembayaran === "termin";
+        const kodeSyarat = masterId =>
+          syaratDokumenState.syarat.find(
+            item => Number(item.master_dokumen_id) === Number(masterId)
+          )?.kode || `#${masterId}`;
+        const namaFileDokumen = new Map(
+          (detailData?.klien?.dokumen || []).map(dok => [
+            Number(dok.id),
+            dok.nama_file_asli || "Dokumen"
+          ])
+        );
+        const labelSyarat = (masterId, pilihanFile) => {
+          const file = (pilihanFile?.[masterId] || [])
+            .map(id => namaFileDokumen.get(Number(id)) || `#${id}`);
+
+          return file.length
+            ? `${kodeSyarat(masterId)} (${file.join(", ")})`
+            : kodeSyarat(masterId);
+        };
 
 
         el("gtkPreview").innerHTML = `
@@ -15061,7 +15382,8 @@ document.head.appendChild(
                 <th>Nama Termin</th>
                 <th>Persentase</th>
                 <th>Nominal</th>
-                <th>Jatuh Tempo</th>
+                <th>Tanggal Dibuat</th>
+                ${denganSyarat ? "<th>Syarat Pembayaran</th><th>Syarat Dokumen</th>" : ""}
               </tr>
             </thead>
 
@@ -15089,10 +15411,14 @@ document.head.appendChild(
                   <td>
                     ${escapeHtml(
                       tampilTanggal(
-                        item.tanggal_jatuh_tempo
+                        item.tanggal_dibuat || item.tanggal_jatuh_tempo
                       )
                     )}
                   </td>
+                  ${denganSyarat ? `
+                    <td style="white-space: pre-wrap">${escapeHtml(item.syarat_pembayaran || "-")}</td>
+                    <td>${escapeHtml((item.syarat_dokumen || []).map(masterId => labelSyarat(masterId, item.syarat_file)).join(", ") || "-")}</td>
+                  ` : ""}
                 </tr>
               `).join("")}
             </tbody>
@@ -15106,7 +15432,7 @@ document.head.appendChild(
                   ${rupiah(data.nilai_final)}
                 </th>
 
-                <th></th>
+                <th${denganSyarat ? ' colspan="3"' : ""}></th>
               </tr>
             </tfoot>
           </table>

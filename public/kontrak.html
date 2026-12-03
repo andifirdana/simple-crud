@@ -15,73 +15,66 @@
     href="/style.css"
   >
 
-  <link rel="stylesheet" href="/kontrak.css">
+  <link rel="stylesheet" href="/kontrak.css?v=workspace-4">
 </head>
 
 <body class="contract-page-body">
   <div id="sidebarContainer"></div>
 
   <main class="kontrak-page">
-    <header class="page-header">
-      <div class="page-title">
-        <h1>Kontrak</h1>
+    <header class="contract-header">
+      <h1>Kontrak</h1>
+      <p>Pantau masa berlaku dan kelola dokumen kontrak klien serta partner.</p>
 
-        <p>
-          Pantau masa berlaku kontrak klien dan partner.
-        </p>
-      </div>
-
-      <div class="contract-summary" role="group" aria-label="Ringkasan kontrak">
-        <button type="button" class="total-card" data-contract-status="" aria-controls="kontrakTableBody" aria-pressed="true">
-          <span>Total kontrak</span>
-          <strong id="totalKontrak">0</strong>
-        </button>
-        <button type="button" class="total-card total-card-active" data-contract-status="aktif" aria-controls="kontrakTableBody" aria-pressed="false">
-          <span>Kontrak aktif</span>
-          <strong id="totalKontrakAktif">—</strong>
-        </button>
-        <button type="button" class="total-card total-card-completed" data-contract-status="selesai" aria-controls="kontrakTableBody" aria-pressed="false">
-          <span>Kontrak selesai</span>
-          <strong id="totalKontrakSelesai">—</strong>
-        </button>
-        <button type="button" class="total-card total-card-extended" data-contract-status="diperpanjang" aria-controls="kontrakTableBody" aria-pressed="false">
-          <span>Kontrak diperpanjang</span>
-          <strong id="totalKontrakDiperpanjang">—</strong>
-        </button>
-        <button type="button" class="total-card total-card-expired" data-contract-status="berakhir" aria-controls="kontrakTableBody" aria-pressed="false">
-          <span>Sudah berakhir</span>
-          <strong id="totalKontrakBerakhir">0</strong>
-        </button>
-        <button type="button" class="total-card total-card-upcoming" data-contract-status="90-hari" aria-controls="kontrakTableBody" aria-pressed="false">
-          <span>Berakhir dalam 90 hari</span>
-          <strong id="totalKontrak90Hari">0</strong>
-        </button>
-        <button type="button" class="total-card total-card-undetermined" data-contract-status="belum_ditentukan" aria-controls="kontrakTableBody" aria-pressed="false">
-          <span>Belum ditentukan</span>
-          <strong id="totalKontrakBelumDitentukan">0</strong>
-        </button>
+      <div class="contract-summary" role="group" aria-label="Filter cepat berdasarkan status kontrak">
+        <div class="contract-summary-grid">
+          <button type="button" class="total-card total-card-all" data-contract-status="" aria-controls="kontrakTableBody" aria-pressed="true">
+            <span>Total kontrak</span>
+            <strong id="totalKontrak">—</strong>
+          </button>
+          <button type="button" class="total-card total-card-upcoming" data-contract-status="90-hari" aria-controls="kontrakTableBody" aria-pressed="false">
+            <span>Berakhir dalam 90 hari</span>
+            <strong id="totalKontrak90Hari">—</strong>
+          </button>
+          <button type="button" class="total-card total-card-expired" data-contract-status="berakhir" aria-controls="kontrakTableBody" aria-pressed="false">
+            <span>Sudah berakhir</span>
+            <strong id="totalKontrakBerakhir">—</strong>
+          </button>
+        </div>
+        <div class="contract-summary-statuses">
+          <button type="button" class="total-card total-card-active" data-contract-status="aktif" aria-controls="kontrakTableBody" aria-pressed="false">
+            <span>Aktif</span><strong id="totalKontrakAktif">—</strong>
+          </button>
+          <button type="button" class="total-card total-card-completed" data-contract-status="selesai" aria-controls="kontrakTableBody" aria-pressed="false">
+            <span>Selesai</span><strong id="totalKontrakSelesai">—</strong>
+          </button>
+          <button type="button" class="total-card total-card-extended" data-contract-status="diperpanjang" aria-controls="kontrakTableBody" aria-pressed="false">
+            <span>Diperpanjang</span><strong id="totalKontrakDiperpanjang">—</strong>
+          </button>
+          <button type="button" class="total-card" data-contract-status="belum_ditentukan" aria-controls="kontrakTableBody" aria-pressed="false">
+            <span>Belum ditentukan</span><strong id="totalKontrakBelumDitentukan">—</strong>
+          </button>
+        </div>
       </div>
     </header>
 
-    <div class="contract-workspace" id="contractWorkspace">
+    <div class="contract-workspace">
       <section class="table-card" aria-labelledby="contractListTitle">
         <header class="table-card-header">
           <h2 id="contractListTitle">Daftar kontrak</h2>
           <span id="tableSummary" role="status">Memuat data…</span>
         </header>
 
-        <div class="filter-card" role="group" aria-label="Filter kontrak">
+        <div class="filter-card" role="search" aria-label="Filter kontrak">
           <div class="filter-group">
             <label for="searchKontrak">
               Cari kontrak
             </label>
 
-            <input
-              type="search"
-              id="searchKontrak"
-              placeholder="Cari proyek atau nama klien/partner..."
-              autocomplete="off"
-            >
+            <div class="contract-search">
+              <span aria-hidden="true" class="contract-search-icon"></span>
+              <input type="search" id="searchKontrak" placeholder="Nama proyek, klien, atau partner…" autocomplete="off">
+            </div>
           </div>
 
           <div class="filter-group">
@@ -119,27 +112,27 @@
               </option>
 
               <option value="berjalan">
-                Masih Berjalan
+                Masih berjalan
               </option>
 
               <option value="berakhir">
-                Telah Berakhir
+                Sudah berakhir
               </option>
 
               <option value="90-hari">
-                Akan Berakhir dalam 90 Hari
+                Berakhir dalam 90 hari
               </option>
 
               <option value="belum_ditentukan">
-                Belum Ditentukan
+                Belum ditentukan
               </option>
 
               <option value="selesai">
-                Kontrak Telah Selesai
+                Selesai
               </option>
 
               <option value="diperpanjang">
-                Kontrak Diperpanjang
+                Diperpanjang
               </option>
             </select>
           </div>
@@ -156,43 +149,44 @@
               type="button"
               class="reset-button"
               id="resetFilter"
+              disabled
             >
               Reset
             </button>
           </div>
         </div>
 
-        <div class="table-wrapper" tabindex="0" role="region" aria-label="Tabel kontrak">
-          <table class="contract-table" role="table">
+        <div class="contract-filter-context" id="contractFilterContext" hidden>
+          <span>Periode berakhir dalam 3 bulan</span>
+          <button type="button" class="note-button" id="clearContractPeriod">Hapus periode</button>
+        </div>
+        <p class="contract-feedback" id="contractFeedback" role="status"></p>
+
+        <div class="table-wrapper" id="contractTableRegion" role="region" aria-label="Daftar kontrak">
+          <table class="contract-table" role="table" aria-labelledby="contractListTitle">
             <colgroup>
               <col class="contract-col-project">
               <col class="contract-col-period">
-              <col class="contract-col-remaining">
-              <col class="contract-col-procurement">
               <col class="contract-col-status">
-              <col class="contract-col-documents">
               <col class="contract-col-actions">
             </colgroup>
             <thead role="rowgroup">
               <tr role="row">
-                <th scope="col">Proyek / Klien</th>
-                <th scope="col">Periode kontrak</th>
-                <th scope="col">Sisa waktu</th>
-                <th scope="col">Status Pengadaan</th>
-                <th scope="col">Status</th>
-                <th scope="col">Dokumen</th>
-                <th scope="col">Aksi</th>
+                <th scope="col" role="columnheader">Proyek &amp; relasi</th>
+                <th scope="col" role="columnheader">Masa berlaku</th>
+                <th scope="col" role="columnheader">Status &amp; catatan</th>
+                <th scope="col" role="columnheader">Dokumen &amp; aksi</th>
               </tr>
             </thead>
             <tbody id="kontrakTableBody" role="rowgroup">
               <tr role="row">
-                <td role="cell" colspan="7" class="table-message">Memuat data kontrak…</td>
+                <td role="cell" colspan="4" class="table-message">Memuat data kontrak…</td>
               </tr>
             </tbody>
           </table>
         </div>
 
-        <nav class="pagination contract-pagination" aria-label="Navigasi daftar kontrak">
+        <nav class="pagination contract-pagination" id="contractPagination" aria-label="Navigasi daftar kontrak" hidden>
           <span class="pagination-info" id="paginationInfo">Menampilkan 0 data</span>
           <div class="pagination-actions">
             <button type="button" class="page-button" id="prevPage" disabled>Sebelumnya</button>
@@ -202,23 +196,29 @@
         </nav>
       </section>
 
-      <dialog class="contract-documents" id="contractDocumentsPanel" aria-labelledby="contractDocumentsTitle">
+      <aside class="contract-documents" id="contractDocumentsPanel" aria-labelledby="contractDocumentsTitle" hidden>
         <div class="contract-documents-inner">
           <header class="contract-documents-header">
             <div>
-              <h2 id="contractDocumentsTitle">Dokumen kontrak</h2>
-              <p id="contractDocumentsProject" class="contract-documents-project"></p>
+              <h2 id="contractDocumentsTitle" tabindex="-1">Dokumen kontrak</h2>
+              <p id="contractDocumentsCount" class="contract-documents-count"></p>
             </div>
-            <button type="button" class="contract-icon-button" id="closeContractDocuments" aria-label="Tutup panel dokumen" autofocus>×</button>
+            <button type="button" class="contract-icon-button" id="closeContractDocuments" aria-label="Tutup panel dokumen">×</button>
           </header>
-          <p id="contractUploadNotice" class="contract-upload-notice" role="status" hidden></p>
-          <p id="contractDocumentsEmpty" class="contract-documents-empty" hidden>Belum ada dokumen untuk kontrak ini.</p>
-          <ul class="contract-document-list" id="contractDocumentsList"></ul>
+          <div class="contract-documents-body" id="contractDocumentsBody">
+            <div class="contract-documents-context">
+              <h3 id="contractDocumentsProject" class="contract-documents-project"></h3>
+              <p id="contractDocumentsRelation" class="contract-documents-relation"></p>
+            </div>
+            <p id="contractDocumentsEmpty" class="contract-documents-empty" hidden>Belum ada dokumen untuk kontrak ini.</p>
+            <ul class="contract-document-list" id="contractDocumentsList"></ul>
+          </div>
           <footer class="contract-documents-footer">
+            <p id="contractUploadNotice" class="contract-upload-notice" role="status" hidden></p>
             <button type="button" class="primary-button" id="contractDocumentsUpload">Unggah dokumen</button>
           </footer>
         </div>
-      </dialog>
+      </aside>
     </div>
 
     <dialog
@@ -291,7 +291,7 @@
       aria-labelledby="contractLogTitle"
       aria-describedby="contractLogContext"
     >
-      <h2 id="contractLogTitle">Log Kontrak</h2>
+      <h2 id="contractLogTitle">Riwayat status kontrak</h2>
       <p id="contractLogContext" class="contract-note-context"></p>
       <p id="contractLogMessage" role="status" hidden></p>
       <div id="contractLogResults" class="table-wrapper" role="region" aria-label="Riwayat status kontrak" tabindex="0" hidden>
@@ -312,27 +312,10 @@
       </form>
     </dialog>
 
-    <dialog
-      id="contractNoteSuccessModal"
-      class="contract-note-modal contract-note-success-modal"
-      aria-labelledby="contractNoteSuccessTitle"
-      aria-describedby="contractNoteSuccessMessage"
-    >
-      <span class="contract-note-success-icon" aria-hidden="true">
-        <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
-          <path d="m5 12 4 4L19 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </span>
-      <h2 id="contractNoteSuccessTitle">Berhasil</h2>
-      <p id="contractNoteSuccessMessage">Status dan catatan kontrak berhasil disimpan.</p>
-      <form method="dialog" class="contract-note-actions">
-        <button type="submit" class="note-button" autofocus>OK</button>
-      </form>
-    </dialog>
   </main>
 
   <script src="/layout.js"></script>
   <script src="/sidebar.js"></script>
-  <script src="/kontrak.js"></script>
+  <script src="/kontrak.js?v=workspace-3"></script>
 </body>
 </html>

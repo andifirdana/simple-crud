@@ -133,6 +133,7 @@ function daftarRuteReqInv(app, pool, { wajibLogin, getActivityUser }) {
 module.exports = {
   STATUS_TERMIN_KLIEN,
   statusTerminKlien,
+  tanggalHariIni,
   siapkanKolomReqInv,
   daftarRuteReqInv
 };
