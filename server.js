@@ -809,6 +809,7 @@ function formatTanggalLog(value) {
 }
 
 function buatDetailLogKlien(data) {
+  data = data || {};
   return [
     {
       label: "KLIEN",
@@ -3533,7 +3534,7 @@ app.get(
              * PROJECT OVERVIEW — PROYEK AKTIF
              *
              * Status final Aktif
-             * Status pengadaan Done
+             * Status pengadaan Aktif
              * Masuk tahun laporan
              * ============================================ */
 
@@ -3542,7 +3543,7 @@ app.get(
                 status_final = 'aktif'
 
                 AND status_pengadaan =
-                  'done'
+                  'aktif'
 
                 AND masuk_periode
             )::INTEGER AS total_proyek_aktif,
@@ -3553,7 +3554,7 @@ app.get(
                   status_final = 'aktif'
 
                   AND status_pengadaan =
-                    'done'
+                    'aktif'
 
                   AND masuk_periode
               ),
@@ -3725,14 +3726,14 @@ app.get(
 
           COUNT(*) FILTER (
             WHERE status_final = 'aktif'
-              AND status_pengadaan = 'done'
+              AND status_pengadaan = 'aktif'
               AND masuk_periode
               AND klasifikasi_proyek = 'baru'
           )::INTEGER AS total_proyek_aktif_baru,
 
           COUNT(*) FILTER (
             WHERE status_final = 'aktif'
-              AND status_pengadaan = 'done'
+              AND status_pengadaan = 'aktif'
               AND masuk_periode
               AND klasifikasi_proyek = 'perpanjangan'
           )::INTEGER AS total_proyek_aktif_perpanjangan,
@@ -21000,6 +21001,7 @@ const dataKlienLama =
           proyekKlienResult
             .rows[0]
             .id;
+        modeSimpan = "edit";
        result =
   await client.query(
     `
@@ -21070,6 +21072,7 @@ const dataKlienLama =
       // ================================================
 
       else {
+        modeSimpan = "tambah";
         result =
   await client.query(
     `
@@ -21207,7 +21210,7 @@ if (modeSimpan === "tambah") {
 
     nilai:
       String(
-        dataKlienLama.metode_pengadaan ?? ""
+        dataKlienLama?.metode_pengadaan ?? ""
       ).trim() || "-"
   }
 ];

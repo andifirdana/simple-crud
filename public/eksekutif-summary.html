@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eksekutif Summary - Bisboard</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/proyeksi-pendapatan.css?v=subjenis-1">
+  <link rel="stylesheet" href="/pendapatan2.css?v=belum-tercatat-4">
+  <link rel="stylesheet" href="/eksekutif-summary.css?v=8">
+</head>
+<body class="projection-body" data-pendapatan-bulanan>
+  <div id="sidebarContainer"></div>
+
+  <main class="projection-page pendapatan2-page es-page">
+    <header class="es-header">
+      <div>
+        <h1>Eksekutif Summary</h1>
+        <p class="es-subtitle" id="esSubtitle">Ringkasan pendapatan tahun berjalan dan prognosa tahun depan.</p>
+      </div>
+      <nav class="es-tabs" aria-label="Lompat ke bagian">
+        <a href="#bagianPendapatan" id="esLinkPendapatan">Pendapatan</a>
+        <a href="#bagianPrognosa" id="esLinkPrognosa">Prognosa</a>
+      </nav>
+    </header>
+
+    <!-- =========== TAHUN BERJALAN: PENDAPATAN =========== -->
+    <section class="es-section" id="bagianPendapatan" aria-labelledby="judulPendapatan">
+      <header class="es-section-head">
+        <span class="es-badge">Pendapatan</span>
+        <h2 id="judulPendapatan">Tahun —</h2>
+        <p id="periodePendapatan" class="es-period"></p>
+        <a class="es-open" id="bukaPendapatan2" href="/pendapatan2.html">Buka Pendapatan 2 ↗</a>
+      </header>
+      <p class="projection-message" id="pesanPendapatan" role="alert" hidden></p>
+
+      <div class="es-ringkasan" id="ringkasanPendapatan" aria-live="polite">
+        <div class="empty-state" role="status">Memuat data pendapatan…</div>
+      </div>
+
+      <div class="projection-panel es-panel" id="panelPendapatan" hidden>
+        <div class="es-toolbar">
+          <p class="es-filter-info" id="filterInfoPendapatan" role="status"></p>
+          <label class="es-search">
+            <span class="p2-visually-hidden">Cari di tabel pendapatan</span>
+            <input type="search" id="cariPendapatan" placeholder="Cari proyek, klien, termin, No Req Klien" autocomplete="off">
+          </label>
+        </div>
+        <div id="tabelPendapatan"></div>
+        <nav class="pendapatan2-pagination es-pagination" id="halamanPendapatan" aria-label="Halaman tabel pendapatan"></nav>
+      </div>
+    </section>
+
+    <!-- =========== TAHUN DEPAN: PROGNOSA =========== -->
+    <section class="es-section" id="bagianPrognosa" aria-labelledby="judulPrognosa">
+      <header class="es-section-head">
+        <span class="es-badge es-badge-prognosa">Proyeksi Pendapatan &amp; Prognosa</span>
+        <h2 id="judulPrognosa">Tahun —</h2>
+        <p id="periodePrognosa" class="es-period"></p>
+        <a class="es-open" id="bukaPrognosa" href="/proyeksi-pendapatan.html">Buka Prognosa ↗</a>
+      </header>
+      <p class="projection-message" id="pesanPrognosa" role="alert" hidden></p>
+
+      <div class="es-ringkasan" id="ringkasanPrognosa" aria-live="polite">
+        <div class="empty-state" role="status">Memuat data prognosa…</div>
+      </div>
+
+      <div class="projection-panel es-panel" id="panelPrognosa" hidden>
+        <div class="es-toolbar">
+          <div class="es-toolbar-info">
+            <p class="es-filter-info" id="filterInfoPrognosa" role="status"></p>
+            <p class="es-legenda" aria-label="Keterangan warna nama proyek">
+              <span class="es-legenda-item"><span class="es-dot es-dot-data" aria-hidden="true"></span><span id="legendaData">Data tahun berjalan</span> (jadwal kontrak Sewa)</span>
+              <span class="es-legenda-item"><span class="es-dot es-dot-h1" aria-hidden="true"></span>Perhitungan H+1 sistem (termin digeser +1 tahun)</span>
+            </p>
+          </div>
+          <label class="es-search">
+            <span class="p2-visually-hidden">Cari di tabel prognosa</span>
+            <input type="search" id="cariPrognosa" placeholder="Cari proyek, No Req Klien, produk, lokasi" autocomplete="off">
+          </label>
+        </div>
+        <div id="tabelPrognosa"></div>
+        <nav class="pendapatan2-pagination es-pagination" id="halamanPrognosa" aria-label="Halaman tabel prognosa"></nav>
+      </div>
+    </section>
+
+    <dialog class="projection-dialog projection-detail es-rincian" id="esRincian" aria-labelledby="esRincianJudul" aria-describedby="esRincianKonteks">
+      <header>
+        <div>
+          <h2 id="esRincianJudul">Rincian</h2>
+          <p id="esRincianKonteks"></p>
+        </div>
+        <strong id="esRincianTotal"></strong>
+      </header>
+      <div class="projection-scroll" role="region" aria-label="Rincian termin" tabindex="0">
+        <table class="es-rincian-table">
+          <thead id="esRincianHead"></thead>
+          <tbody id="esRincianRows"></tbody>
+          <tfoot id="esRincianFoot"></tfoot>
+        </table>
+      </div>
+      <footer class="projection-detail-actions">
+        <form method="dialog"><button type="submit" class="projection-edit" autofocus>Tutup</button></form>
+      </footer>
+    </dialog>
+  </main>
+
+  <script src="/layout.js"></script>
+  <script src="/sidebar.js"></script>
+  <script src="/eksekutif-summary.js?v=11"></script>
+</body>
+</html>

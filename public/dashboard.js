@@ -2951,7 +2951,7 @@ function bukaDetailCard(card) {
 
         params.set(
           "status_pengadaan",
-          "Done"
+          "Aktif"
         );
 
         params.set(
